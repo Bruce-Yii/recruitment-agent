@@ -12,7 +12,11 @@ import type { AddressInfo } from 'node:net'
 
 import { createDemoActorIdentity, type DemoActorIdentity } from '../../src/demo-actor/index.ts'
 import { registerActorHttp } from '../../src/http/actor.ts'
-import { registerActionsHttp, ACTION_PATHS } from '../../src/http/actions.ts'
+import { registerActionsHttp } from '../../src/http/actions.ts'
+
+const CONFIG_ROLE_PATH = '/recruitment/api/action/config/role'
+const CONFIG_TEAM_PATH = '/recruitment/api/action/config/team'
+const CONFIG_PIPELINE_PATH = '/recruitment/api/action/config/pipeline'
 import { registerSettingsHttp, SETTINGS_PATHS } from '../../src/http/settings.ts'
 import type { ResolvedDatabaseConfig } from '../../src/db/pool.ts'
 import {
@@ -45,7 +49,8 @@ async function httpJson(
     method,
     headers: {
       origin: `http://127.0.0.1:${port}`,
-      'x-recruitment-session-id': sessionId,
+      'x-recruitment-request': '1',
+      'x-dsh-session': sessionId,
       ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -88,11 +93,9 @@ before(async () => {
   registerActionsHttp(hostCtx, { identity, database: cfg })
   registerSettingsHttp(hostCtx, { identity, database: cfg })
 
-  // 通过真实 actor 切换接口绑定 HR 与面试官两个 session
-  const bindHr = await httpJson('POST', '/recruitment/api/demo-actor', SESSION_HR, { alias: 'recruiter' })
-  assert.equal(bindHr.status, 200, '绑定 recruiter session 应成功')
-  const bindInt = await httpJson('POST', '/recruitment/api/demo-actor', SESSION_INT, { alias: 'interviewer_a' })
-  assert.equal(bindInt.status, 200, '绑定 interviewer_a session 应成功')
+  // 通过真实 identity 注册表绑定 HR 与面试官两个 session
+  identity.bind(SESSION_HR, 'recruiter')
+  identity.bind(SESSION_INT, 'interviewer_a')
 })
 
 after(async () => {
@@ -106,7 +109,7 @@ after(async () => {
 
 test('G-18 角色 E2E：创建 -> /config/org 读回 -> 软停用（保留审计行且 active 视图隐藏）', async () => {
   const code = 'G18_E2E_ROLE_1'
-  const created = await httpJson('POST', ACTION_PATHS.configRole, SESSION_HR, {
+  const created = await httpJson('POST', CONFIG_ROLE_PATH, SESSION_HR, {
     operation: 'create',
     code,
     name: 'G18 端到端测试角色',
@@ -124,7 +127,7 @@ test('G-18 角色 E2E：创建 -> /config/org 读回 -> 软停用（保留审计
   assert.ok(found, '新建角色应出现在 GET /recruitment/api/config/org 中')
   assert.equal(found.code, code)
 
-  const deactivated = await httpJson('POST', ACTION_PATHS.configRole, SESSION_HR, {
+  const deactivated = await httpJson('POST', CONFIG_ROLE_PATH, SESSION_HR, {
     operation: 'update',
     role_id: roleId,
     expected_record_version: found.record_version,
@@ -148,7 +151,7 @@ test('G-18 角色 E2E：创建 -> /config/org 读回 -> 软停用（保留审计
 
 test('G-18 招聘团队 E2E：创建带成员 -> /config/org 读回 -> 软停用（保留审计行）', async () => {
   const code = 'G18_E2E_TEAM_1'
-  const created = await httpJson('POST', ACTION_PATHS.configTeam, SESSION_HR, {
+  const created = await httpJson('POST', CONFIG_TEAM_PATH, SESSION_HR, {
     operation: 'create',
     code,
     name: 'G18 端到端测试团队',
@@ -165,7 +168,7 @@ test('G-18 招聘团队 E2E：创建带成员 -> /config/org 读回 -> 软停用
   const found = teams.find((t) => t.id === teamId)
   assert.ok(found, '新建团队应出现在 GET /recruitment/api/config/org 中')
 
-  const deactivated = await httpJson('POST', ACTION_PATHS.configTeam, SESSION_HR, {
+  const deactivated = await httpJson('POST', CONFIG_TEAM_PATH, SESSION_HR, {
     operation: 'update',
     team_id: teamId,
     expected_record_version: found.record_version,
@@ -188,7 +191,7 @@ test('G-18 招聘团队 E2E：创建带成员 -> /config/org 读回 -> 软停用
 
 test('G-18 流程模板 E2E：创建 -> 追加阶段 S6 -> 软停用（保留审计行）', async () => {
   const code = 'G18_E2E_PIPE_1'
-  const created = await httpJson('POST', ACTION_PATHS.configPipeline, SESSION_HR, {
+  const created = await httpJson('POST', CONFIG_PIPELINE_PATH, SESSION_HR, {
     operation: 'create',
     code,
     name: 'G18 端到端测试流程',
@@ -197,7 +200,7 @@ test('G-18 流程模板 E2E：创建 -> 追加阶段 S6 -> 软停用（保留审
   const output = created.json.output as Record<string, unknown>
   const pipelineId = String(output.pipeline_template_id)
 
-  const addedStage = await httpJson('POST', ACTION_PATHS.configPipeline, SESSION_HR, {
+  const addedStage = await httpJson('POST', CONFIG_PIPELINE_PATH, SESSION_HR, {
     operation: 'add_stage',
     pipeline_template_id: pipelineId,
     expected_record_version: 1,
@@ -212,7 +215,7 @@ test('G-18 流程模板 E2E：创建 -> 追加阶段 S6 -> 软停用（保留审
   assert.ok(found, '新建流程模板应出现在 /config/org 中')
   assert.equal(found.record_version, 2)
 
-  const deactivated = await httpJson('POST', ACTION_PATHS.configPipeline, SESSION_HR, {
+  const deactivated = await httpJson('POST', CONFIG_PIPELINE_PATH, SESSION_HR, {
     operation: 'update',
     pipeline_template_id: pipelineId,
     expected_record_version: found.record_version,
@@ -239,7 +242,7 @@ test('G-18 权限与未绑定闸门 fail-closed：未绑定 409、面试官 403 
     [TENANT],
   )).rows[0]?.c
 
-  const unbound = await httpJson('POST', ACTION_PATHS.configRole, SESSION_UNBOUND, {
+  const unbound = await httpJson('POST', CONFIG_ROLE_PATH, SESSION_UNBOUND, {
     operation: 'create',
     code: 'G18_UNBOUND_FAIL',
     name: '不应落库',
@@ -247,7 +250,7 @@ test('G-18 权限与未绑定闸门 fail-closed：未绑定 409、面试官 403 
   })
   assert.equal(unbound.status, 409)
 
-  const forbidden = await httpJson('POST', ACTION_PATHS.configRole, SESSION_INT, {
+  const forbidden = await httpJson('POST', CONFIG_ROLE_PATH, SESSION_INT, {
     operation: 'create',
     code: 'G18_FORBIDDEN_FAIL',
     name: '面试官无权创建角色',
