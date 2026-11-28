@@ -2207,3 +2207,18 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **边界**：代码仅动 `test/eval/` 与 `manual/`（manual 不进包/不进 CI 商业模式，但 golden path 由 CI 跑，`duration_ms` 为只增字段）；不改产品代码/CI 语义；真实简历与个资只留机器本地 `work/`。
   **状态**：数据门落地；真数据门实跑待语料；下一项按 D-201 = S6 端到端采集（真产品动作→PG 快照）或补真人标注集（Tier B）。
 
+- **D-205（2026-11-29，总控；更正 D-204 的“本机无语料”结论 + 真简历 S6→S10 实跑结果）**
+  **更正**：D-204 写的“本机无 Tier1 语料”**是错的**——语料存在，但在**另一个项目目录**：`projects/resume-talent-pool`（`material/authoritative` 1032 份权威 MD、`.snap-cache/research/content/**` 383 份真实简历 PDF、`material/*/` 70 份 DOCX），加上 `material/authoritative-v2/v3` 各 1025 份。D-204 的扫描只查了 `RECRUITMENT_CORPUS_ROOT`、`work/eval-cache` 与 `tier_a_layout_hell` 目录名，没有跨项目检索，属总控探测不全，记录在此，不粉饰。
+  **真简历实跑（PR #120，`main@625572a`）**：从 `.snap-cache` 取 3 份真实简历 PDF（公开 GitHub 简历快照），复制到机器本地 `work/realdata-corpus-20261129/`（R7：不入库、报告只用编号/sha256），每份一个一次性库（0001→0025 + `VERIFY PASS`），产品真实工具 + 真 converter 跑 S6→S10：
+  | # | 页数 | parse_status | hard issues | S6→S10 | 终态 |
+  |---|---|---|---|---|---|
+  | 1 | 2 | PARTIAL | 0 | **16/16 PASS** | S10 |
+  | 2 | 11 | PARTIAL | 1 | 13/16 | **停在 S7（HOLD）** |
+  | 3 | 4 | PARTIAL | 0 | **16/16 PASS** | S10 |
+  **候选 2 的阻断链（产品行为，非崩溃/非假阳）**：S7 `screening_evaluate` 在 PARTIAL + 1 HARD 的材料上给出需要再确认的倾向 → 人/替身记 `SCREENING` 决策 `HOLD` → `stage_advance` 返回 `BLOCKED / SCREENING_DECISION_NOT_ADVANCE`（`owner_role=SCREENING_DECIDER`、`next_action_code=SUPERSEDE_SCREENING_DECISION`）→ 后续 S10 决策 `INVALID_ARGS/STAGE_NOT_S10`。**这是 D-144 口径下的正确闸门**（HOLD 不推进、要人 supersede），harness 的“一律 ADVANCE”假设在真数据上不成立。
+  **真数据卡**（`manual/real-data-funnel`，`executionMode=real_data_funnel`）：`cases=14 / passed=12 / passRate=0.8571`，`counterMetricsOk=false`；firstBreakdowns = ① `P5-01@313741f9 HOP_FAILED`（上述 HOLD）② `P6-05 TTFT_EXCEEDED 14189 ms`（真 Host live，阈值 3000 ms）。
+  **真实产品问题（真数据下确认）**：① **3/3 真简历 `parse_status=PARTIAL`、`completeness=partial`** —— 现实简历几乎不会被判 complete，产品/评测都需要按 PARTIAL 为常态设计；② 11 页含 HARD issue 的真简历会正常停在 S7，需要 HR supersede，当前 UI/流程是否有清晰引导待验；③ Agent TTFT 9.3–14.2 s 仍未达标；④ P3“交接参考”仍无业务表 artifact，不可从库审计（D-204 已记）。
+  **数据门**：`RECRUITMENT_CORPUS_ROOT=<work/realdata-corpus-20261129>`（5 份真简历）→ `DATA_NOT_READY: tier1=READY (totalFiles=5); tier2=jobresqa=...owasp-llm01=CACHE_MISSING`、exit 2。**Tier1 真实就绪已达标**，Tier2 公开基准缓存本机仍缺（未下载），门按设计 fail-closed。
+  **边界**：真简历为公开 GitHub 快照文本，本地只读、不入库、不落姓名/联系方式到仓库；manual harness 新增 `GOLDEN_PATH_ALLOWED_ROOTS` 仅用于机器本地目录，CI 不设变量、行为不变。
+  **下一项**：Tier2 公开基准缓存补齐（需网络与体积预算，待拍）或 P3 交接参考持久化设计评审。
+
