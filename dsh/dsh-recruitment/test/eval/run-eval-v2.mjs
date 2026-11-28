@@ -13,8 +13,11 @@
 //  - real 模式真实 import 并调用 v2-real-adapters.ts 的三个适配器；无真实源案例返回 null（NO_REAL_SOURCE，
 //    不送判分、不计 PASS、不计入 passRate 分母）；零执行 → card.passRate=null。
 //  - 输出 JSON + markdown evaluation card 到 <out>/evaluation-card.{json,md}；live 另写 live-report.json。
+//  - --require-data（Tier1/2 硬数据门）：在任何卡片落盘前校验私有语料与各 benchmark 缓存；
+//    未就绪 → stderr DATA_NOT_READY + exit 2，绝不回退 contract、不静默跳过、不计 pass；
+//    --check-data 仍只落盘报告（不与门禁绑定），两者可同时使用。
 //  - 退出码：contract=0（runner 抛错除外）；real capture 缺失/不完整=2；真实源存在但全部执行失败=3；
-//    live 配置缺失=2 / 任一 case ERROR、FAIL 或零执行=3；否则 0。
+//    live 配置缺失=2 / 任一 case ERROR、FAIL 或零执行=3；数据门未就绪=2；否则 0。
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -33,8 +36,7 @@ import {
   readPgTableRowCounts,
   computePassPowerK,
 } from './v2-real-adapters.ts'
-import { scanPrivateCorpusInventory } from './corpus-inventory.ts'
-import { BENCHMARK_REGISTRY, loadCachedBenchmark } from './benchmark-loader.ts'
+import { assessDataReadiness, formatDataNotReadyLine, formatDataReadyLine } from './data-readiness.ts'
 import { readL3RuntimeModelConfig, runL3AtomicJudge } from './v2-l3-runner.ts'
 import { createL3Invoker, readL3InvokerConfig } from './v2-l3-invoker.ts'
 import { L3_JUDGE_PROMPT_REGISTRY_VERSION, listL3JudgePrompts } from './v2-l3-prompts.ts'
@@ -87,6 +89,7 @@ function parseArgs(argv) {
     mode: 'contract',
     runs: 1,
     checkData: false,
+    requireData: false,
     l3: false,
     capture: undefined,
     // live 模式必需参数：只认显式 CLI 入参，绝不从环境偷偷补一个 Host/session 冒充已配置。
@@ -119,6 +122,7 @@ function parseArgs(argv) {
     else if (arg.startsWith('--runs=')) out.runs = Math.max(1, Number(arg.slice('--runs='.length)) || 1)
     else if (arg === '--runs') out.runs = Math.max(1, Number(argv[++i]) || 1)
     else if (arg === '--check-data') out.checkData = true
+    else if (arg === '--require-data') out.requireData = true
     else if (arg === '--l3') out.l3 = true
     else if (arg.startsWith('--pg-tenant=')) out.pgTenant = arg.slice('--pg-tenant='.length)
     else throw new Error(`unknown argument: ${arg}`)
@@ -455,6 +459,27 @@ function buildRealArtifactProvider(capture, liveCounts, countCheck) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2))
+
+  // Tier1/2 数据门：在任何卡片（含 evaluation-card.json/md）写出之前判定。
+  // --require-data 是硬门禁（未就绪 exit 2）；--check-data 只落盘同一份报告，不阻断。
+  let dataReadiness
+  if (args.requireData || args.checkData) {
+    mkdirSync(resolve(args.out), { recursive: true })
+    dataReadiness = assessDataReadiness({ requireData: args.requireData })
+    writeFileSync(
+      join(resolve(args.out), 'data-readiness.json'),
+      `${JSON.stringify(dataReadiness, null, 2)}\n`,
+      'utf8',
+    )
+    if (args.requireData) {
+      if (!dataReadiness.ready) {
+        console.error(`[run-eval-v2] ${formatDataNotReadyLine(dataReadiness)}`)
+        process.exit(2)
+      }
+      console.log(`[run-eval-v2] ${formatDataReadyLine(dataReadiness)}`)
+    }
+  }
+
   const runId = `eval-v2-${args.mode}-${args.gate.toLowerCase()}-${Date.now()}`
   let card
   let outcomes
@@ -592,16 +617,8 @@ async function main() {
   }
 
   if (args.checkData) {
-    const corpus = scanPrivateCorpusInventory()
-    const benchmarks = Object.fromEntries(
-      Object.keys(BENCHMARK_REGISTRY).map((id) => [id, loadCachedBenchmark(id)]),
-    )
-    writeFileSync(
-      join(resolve(args.out), 'data-readiness.json'),
-      `${JSON.stringify({ corpus, benchmarks }, null, 2)}\n`,
-      'utf8',
-    )
-    console.log(`[run-eval-v2] data-readiness: corpus=${corpus.status} benchmarks=${Object.keys(benchmarks).length}`)
+    // 报告已在 main 开头落盘（并可能已通过 --require-data 硬门禁）；此处仅保留既有日志行。
+    console.log(`[run-eval-v2] data-readiness: corpus=${dataReadiness.corpus.status} benchmarks=${Object.keys(dataReadiness.benchmarks).length}`)
   }
 
   if (args.l3) {

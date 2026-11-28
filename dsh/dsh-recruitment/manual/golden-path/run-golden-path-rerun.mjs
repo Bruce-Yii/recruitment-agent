@@ -370,6 +370,7 @@ const HOP_KIND = {
  */
 async function runHop(input) {
   const before = await rowCounts()
+  const hopStartedMs = performance.now()
   const record = {
     id: input.id,
     kind: HOP_KIND[input.id] ?? 'unknown',
@@ -428,7 +429,9 @@ async function runHop(input) {
   record.outcome = expected === undefined
     ? (record.ok ? 'PASS' : 'FAIL')
     : (expected(record) ? 'PASS' : 'FAIL')
-  log(`outcome   : ${record.outcome}`)
+  // 真实耗时（含行数预读与 DB readback，反映该跳在真实库上的端到端延迟；只观测不改行为）。
+  record.duration_ms = Number((performance.now() - hopStartedMs).toFixed(1))
+  log(`outcome   : ${record.outcome}（${record.duration_ms} ms）`)
   hops.push(record)
   await saveJson(`hop-${String(input.hop).padStart(2, '0')}-${input.id}.json`, record)
   await flushLog()
