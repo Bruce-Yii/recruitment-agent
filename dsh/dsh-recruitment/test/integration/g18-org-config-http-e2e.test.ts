@@ -28,9 +28,9 @@ import {
 } from './db.ts'
 
 const ACTOR_104 = '11111111-1111-4111-8111-000000000104' // interviewer_a
-const SESSION_HR = 'session-g18e2e00-0000-4000-8000-000000000001'
-const SESSION_INT = 'session-g18e2e00-0000-4000-8000-000000000002'
-const SESSION_UNBOUND = 'session-g18e2e00-0000-4000-8000-000000000099'
+const SESSION_HR = 'session-a18e2e00-0000-4000-8000-000000000001'
+const SESSION_INT = 'session-a18e2e00-0000-4000-8000-000000000002'
+const SESSION_UNBOUND = 'session-a18e2e00-0000-4000-8000-000000000099'
 
 let db: IsolatedTestDatabase
 let cfg: ResolvedDatabaseConfig
@@ -95,9 +95,9 @@ before(async () => {
 
   // 通过真实 identity 注册表绑定 HR 与面试官两个 session
   const bindHr = await httpJson('PUT', '/recruitment/api/actor', SESSION_HR, { alias: 'recruiter' })
-  assert.equal(bindHr.status, 200, '绑定 recruiter session 应成功')
+  assert.equal(bindHr.status, 200, `绑定 recruiter session 应成功: ${JSON.stringify(bindHr.json)}`)
   const bindInt = await httpJson('PUT', '/recruitment/api/actor', SESSION_INT, { alias: 'interviewer_a' })
-  assert.equal(bindInt.status, 200, '绑定 interviewer_a session 应成功')
+  assert.equal(bindInt.status, 200, `绑定 interviewer_a session 应成功: ${JSON.stringify(bindInt.json)}`)
 })
 
 after(async () => {
