@@ -2239,3 +2239,15 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **数据门**：`RECRUITMENT_CORPUS_ROOT=<work/realdata-corpus-selected-20261129>`（30 份选片）→ `DATA_NOT_READY: tier1=READY (totalFiles=30); tier2=...CACHE_MISSING`、exit 2；**Tier1 已用“早期会话选片”真实就绪**，Tier2 公开基准缓存本机仍缺。
   **教训（记录）**：连续两次把“没找到”误报成“不存在”（先是未跨项目检索，再是未查本仓 `converter/corpus/manifest.jsonl`）。以后凡涉及语料/选片，先查 `converter/corpus/*manifest*` 与 `CORPUS_ROOT_*`，再谈缺失。
   **下一项**：① 复原 `odoo_samples` / `codex_converted` 原件（或确认其原始来源目录）；② Tier2 基准缓存；③ HOLD→supersede 的 UI 引导真机验证。
+
+- **D-207（2026-11-29，总控；第三次更正：`odoo_samples`/`codex_converted` 原件都在本机，选片 77/77 全部复原；数据门 Tier1 就绪 77 份）**
+  **原始根路径**记录在本仓 `converter/corpus/build_corpus.py` 的 `ROOTS` 里（这就是为什么“选片在哪”一直有答案）：
+  - `talent_pool` → `D:\12412\dsh工作区\projects\resume-talent-pool\.snap-cache\research\content`
+  - `odoo_samples` → `D:\12412\dsh工作区\orchestration\recruitment-os\work\r2\proof\A\src\odoo-20.0\addons\hr_recruitment\static\applicant_cvs`
+  - `codex_converted` → `D:\12412\CodexWorkspace\10-projects\resume-md-results\work\urgent-zh-20261028\docx-src`
+  **复原结果**：三条根全部存在，`sha256` 逐条比对 **77/77 全部一致（0 missing / 0 mismatch）**：talent_pool 30、odoo_samples 17、codex_converted 30；加上 7 份合成难例 = **84 份选片完整可用**。已装配到机器本地 `work/realdata-corpus-all-20261129/`（77 份，沙箱外不入库）。D-206 里“47 份原件未找到”的结论**作废**——原因是我只搜了 `dsh工作区`，没看 `D:\12412\CodexWorkspace`，也没读 `build_corpus.py` 的 ROOTS。
+  **数据门**：`RECRUITMENT_CORPUS_ROOT=<77 份选片>` → `DATA_NOT_READY: tier1=READY (totalFiles=77); tier2=...CACHE_MISSING`、exit 2。**Tier1 已按早期选片 77/77 真实就绪**；Tier2 公开基准缓存仍缺。
+  **新增 2 份跨来源实跑**（补齐 odoo/codex 两类）：`odoo_samples-01`（1 页，Odoo HR 演示 CV）与 `codex_converted-01`（2 页，docx 转 PDF）均 **16/16 PASS 到 S10**。
+  **7 份真简历合计**（5 talent_pool + 1 odoo + 1 codex）：**6/7 跑完 S6→S10**，1 份（talent_pool-07，11 页/1 HARD）按 HOLD 闸门停在 S7。真数据卡：`cases=30 / passed=28 / passRate=0.9333`；firstBreakdowns 仍为 `P5-01@313741f9 HOP_FAILED`（HOLD 链）与 `P6-05 TTFT_EXCEEDED 14189ms`。
+  **教训（升级）**：涉及语料先读 `converter/corpus/build_corpus.py` 的 `ROOTS` + `manifest.jsonl`，再全盘搜；三次误报“不存在”都是没先读本仓既有定义。
+  **下一项**：Tier2 基准缓存（jobresqa/owasp 先做，ASR 大件另议）；把 77 份做成 G1/G2 定时回归；HOLD→supersede 的 UI 引导真机验证。
