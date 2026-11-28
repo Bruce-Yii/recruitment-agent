@@ -173,7 +173,7 @@
 
 - [x] L3 invoker + prompt 入库 + 校准运行器（两个后端、7 维准则锁版、16 条合成配平样本；真机 `host_agent` 跑出 κ=0.75 / TNR=1.0 / A/B 一致率 100% → GATE_ELIGIBLE，见 D-203）。**真人标注集（Tier B）仍未做**，不能据此给裁判正式上岗；
 - [x] V2 CLI live 模式 MVP（P6-01/P6-05 真 Host 跑通；`--runs=K` 真 POST pass^k、TTFT/token；全 43 例待扩展，见 D-202）；
-- [x] Tier1/2 数据门：`--require-data` 硬门禁已落地（未就绪 → `DATA_NOT_READY` + exit 2、不写卡片、不回退；CI 不受影响，见 D-204）。**Tier1 真实数据已找到并跑通**（`projects/resume-talent-pool`，D-205；3 份真简历 2 到 S10、1 按设计 HOLD）；**Tier2 benchmark 缓存仍缺**，故 `--require-data` 仍 exit 2；
+- [x] Tier1/2 数据门：`--require-data` 硬门禁已落地（未就绪 → `DATA_NOT_READY` + exit 2、不写卡片、不回退；CI 不受影响，见 D-204）。**Tier1 真实数据已按早期选片清单复原**（`converter/corpus/manifest.jsonl`：talent_pool 30/30 sha256 一致；D-206；5 份选片 4 到 S10、1 按设计 HOLD）；**Tier2 benchmark 缓存仍缺**，故 `--require-data` 仍 exit 2；
 - [ ] S6 端到端采集（S6–S10 真动作→PG 快照），替代手写 SQL fixture；
 - [x] TTFT counter metrics 已进 live 卡片（TTFT 违约时 `counterMetricsOk=false`）；其余反向指标待扩展。
 - **完成标准**：每个切片的 G2 证据能同时给出“真模型 + 真数据 + 真 UI/DB”。
@@ -213,4 +213,5 @@
 2. Phase 2 是否允许在 CI 里保留“L3 未配置”的显式跳过分支（建议允许，但必须 `SKIPPED` 且不计 pass）。
 3. Phase 3 的 live 模型运行放在本机 Host 还是受控 CI runner（涉及成本/凭据，需另定）。
 4. S6 corpus acceptance 的持续运行方式（本机定时/受控 runner/发布前手动）。
+
 

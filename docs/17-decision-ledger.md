@@ -2222,3 +2222,20 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **边界**：真简历为公开 GitHub 快照文本，本地只读、不入库、不落姓名/联系方式到仓库；manual harness 新增 `GOLDEN_PATH_ALLOWED_ROOTS` 仅用于机器本地目录，CI 不设变量、行为不变。
   **下一项**：Tier2 公开基准缓存补齐（需网络与体积预算，待拍）或 P3 交接参考持久化设计评审。
 
+
+- **D-206（2026-11-29，总控；再次更正：早期会话的“几十份”选片就在本仓 `converter/corpus/manifest.jsonl`，已按 sha256 复原并重跑 5 份）**
+  **更正 D-205 的“语料靠临时挑选”表述**：早期会话确实是**按清单选过的**，清单在**本仓库**：`converter/corpus/manifest.jsonl`，共 **77 条真实样本**（`talent_pool` 30 + `odoo_samples` 17 + `codex_converted` 30）+ `corpus/synthetic/synthetic-manifest.jsonl` 7 条合成难例 = **84 份**，与历史验收报告「84 份 / 553 页」完全对应。样本身份 = `sha256`，路径 = 逻辑根 `root` + `rel`，由 `CORPUS_ROOT_TALENT_POOL` / `CORPUS_ROOT_ODOO_SAMPLES` / `CORPUS_ROOT_CODEX_CONVERTED` / `CORPUS_ROOT_SYNTHETIC` 声明（`converter/corpus/README.md`）。
+  **本机复原情况**：`talent_pool` 30/30 全部解析成功且 **sha256 逐条一致**（根目录 `projects/resume-talent-pool/.snap-cache/research/content`，合计 170 页），已装配到机器本地 `work/realdata-corpus-selected-20261129/`（30 份，sha256 断言通过，不入库）；`odoo_samples`(17) 与 `codex_converted`(30) 的原件在本机**未找到**（工作区内按名检索无果），属未复原，不冒充。
+  **5 份选片实跑（正好是清单成员 talent_pool-07/09/10/18/20，sha256 已核对）**：每份一个一次性库（0001→0025 + `VERIFY PASS`），产品真实工具 + 真 converter 跑 S6→S10：
+  | 样本 | 页数 | parse_status | HARD | S6→S10 | 终态 |
+  |---|---|---|---|---|---|
+  | talent_pool-09 | 2 | PARTIAL | 0 | 16/16 PASS | S10 |
+  | talent_pool-07 | 11 | PARTIAL | 1 | 13/16 | 停在 S7（HOLD，设计内闸门） |
+  | talent_pool-20 | 4 | PARTIAL | 0 | 16/16 PASS | S10 |
+  | talent_pool-10 | 2 | PARTIAL | 0 | 16/16 PASS | S10 |
+  | talent_pool-18 | 1 | PARTIAL | 0 | 16/16 PASS | S10 |
+  合计：**4/5 跑完 S6→S10**，1 份按 HOLD 闸门停在 S7（`SCREENING_DECISION_NOT_ADVANCE` / `SUPERSEDE_SCREENING_DECISION`）。
+  **真数据卡（5 份选片）**：`cases=22 / passed=20 / passRate=0.9091`，`counterMetricsOk=false`；firstBreakdowns = `P5-01@313741f9 HOP_FAILED`（HOLD 链）、`P6-05 TTFT_EXCEEDED 14189ms`。
+  **数据门**：`RECRUITMENT_CORPUS_ROOT=<work/realdata-corpus-selected-20261129>`（30 份选片）→ `DATA_NOT_READY: tier1=READY (totalFiles=30); tier2=...CACHE_MISSING`、exit 2；**Tier1 已用“早期会话选片”真实就绪**，Tier2 公开基准缓存本机仍缺。
+  **教训（记录）**：连续两次把“没找到”误报成“不存在”（先是未跨项目检索，再是未查本仓 `converter/corpus/manifest.jsonl`）。以后凡涉及语料/选片，先查 `converter/corpus/*manifest*` 与 `CORPUS_ROOT_*`，再谈缺失。
+  **下一项**：① 复原 `odoo_samples` / `codex_converted` 原件（或确认其原始来源目录）；② Tier2 基准缓存；③ HOLD→supersede 的 UI 引导真机验证。
