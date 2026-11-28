@@ -146,7 +146,7 @@
 | P0-1 | CI G0 门空转（静态 11 例、counterMetrics 恒真、pass^k 确定性、强制 L3 未配置） | 节奏轴/证据轴错位 → Phase 2 |
 | P0-2 | L3 通路：invoker + prompt registry + 校准运行器已落地（真机 16 合成样本 κ=0.75/TNR=1.0，见 D-203）；**真人标注集未做**，仍是 closure | 证据轴 L3 部分接通 → Phase 3 继续 |
 | P0-3 | V2 CLI live 回路：MVP 已落地（P6-01/P6-05，2/43，见 D-202）；全 43 例/其余切片 live 仍未覆盖 | 证据轴缺 live / L4 → Phase 3 继续 |
-| P0-4 | Tier1/2 未进 CI；real 覆盖低；采集器不驱动 S6–S10 | 数据轴/对象轴 → Phase 3 |
+| P0-4 | 数据轴：`--require-data` 硬门禁已落地（D-204）；**真实 Tier1/2 数据本机缺失**（corpus root / benchmark cache 均未配置），真数据门只能验证 fail-closed；real 覆盖低、采集器未驱动 S6–S10 仍是 closure | 数据轴/对象轴 → Phase 3 继续 |
 | P1/P2 | real 覆盖、pass^k、counter metrics、baseline、G1/G2/G3、prompt 版本、红队 live、DB 投影、旧 runner、tier 标签、docs 债 | 按切片并入 Phase 2–4 |
 
 ---
@@ -165,7 +165,7 @@
 
 - [x] CI 的 `Eval V2 G0 gate` 改名为 **`Eval V2 G0 contract smoke (non-quality)`**，只证明契约与 fail-closed；
 - [x] 删除“`L3_MODEL_NOT_CONFIGURED` 当通过”的误导断言，未配置时明确输出 `SKIPPED/UNCONFIGURED (not counted as quality pass)`；
-- [ ] `--check-data` 的 readiness 强制卡住 G2 release 门（待 Phase 3 真语料环境接入）；
+- [x] `--check-data` 的 readiness 已升级为 `--require-data` 硬门禁（D-204，G2 release 门可用；本机无真实数据，见上）；
 - [x] 未配置项在 CI 日志中显式标出 `SKIPPED/UNCONFIGURED`，不计入质量 pass。
 - **完成标准**：CI 绿不再被误读为质量结论，下一步直接用真简历 + 真模型跑产品闭环。
 
@@ -173,7 +173,7 @@
 
 - [x] L3 invoker + prompt 入库 + 校准运行器（两个后端、7 维准则锁版、16 条合成配平样本；真机 `host_agent` 跑出 κ=0.75 / TNR=1.0 / A/B 一致率 100% → GATE_ELIGIBLE，见 D-203）。**真人标注集（Tier B）仍未做**，不能据此给裁判正式上岗；
 - [x] V2 CLI live 模式 MVP（P6-01/P6-05 真 Host 跑通；`--runs=K` 真 POST pass^k、TTFT/token；全 43 例待扩展，见 D-202）；
-- [ ] Tier1/2 数据门与 `--require-data`；
+- [x] Tier1/2 数据门：`--require-data` 硬门禁已落地（未就绪 → `DATA_NOT_READY` + exit 2、不写卡片、不回退；CI 不受影响，见 D-204）。**本机真实 Tier1/2 数据实跑仍 BLOCKED**：`RECRUITMENT_CORPUS_ROOT` 未配置、`work/eval-cache` 不存在，只有 fail-closed 路径被真实环境验证；
 - [ ] S6 端到端采集（S6–S10 真动作→PG 快照），替代手写 SQL fixture；
 - [x] TTFT counter metrics 已进 live 卡片（TTFT 违约时 `counterMetricsOk=false`）；其余反向指标待扩展。
 - **完成标准**：每个切片的 G2 证据能同时给出“真模型 + 真数据 + 真 UI/DB”。

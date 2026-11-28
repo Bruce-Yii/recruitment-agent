@@ -2198,3 +2198,12 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **边界**：校准标签是**合成标签**——κ=0.75 证明 invoker/registry/校准器/闸门在真实模型上跑通，**不等于**裁判已由真人标注校准；正式上岗仍需 Tier B 真人标注集重跑。`openai_compatible` 后端只有单测（未对真实第三方端点验证）。CI 不跑 L3（未配置时保持 fail-closed）。不声称“L3 已覆盖 43 例”。
   **状态**：Phase 3 第二项落地；下一项 = Tier1/2 数据门或 S6 端到端采集（按 D-201 顺序）。
 
+- **D-204（2026-11-29，总控；Phase 3 收口：Tier1/2 数据门 `--require-data` + 首次真数据产品全漏斗实跑）**
+  **来源**：产品负责人 2026-11-29 任务派发（基于 `main@5fbc4cda`，PR #116 修复 golden path 毫秒截断 flake）；PR #117 合入 `main@8a70255`。
+  **任务一（数据门）**：新增 `test/eval/data-readiness.ts`（`assessDataReadiness`，Tier1 = `RECRUITMENT_CORPUS_ROOT` 经 `scanPrivateCorpusInventory`，Tier2 = 6 个 benchmark 缓存；deps 可注入）；`run-eval-v2 --require-data` 在**任何卡片落盘前**判定，未就绪 → `DATA_NOT_READY: ...` + **exit 2**（不回退 contract、不静默、不计 pass），就绪 → `DATA_READY` 后继续；`data-readiness.json` 无条件落盘；CI 的 `Eval V2 G0 contract smoke (non-quality)` 未改参数、行为不变。测试 `v2-require-data.test.ts` 7 例全过。
+  **任务二（真数据产品跑）**：3 份**合成**简历（不同电话/邮箱身份），各建一次性库（`ra_realdata_a/b/c`，重放 0001→0025 + `verify.sql` VERIFY PASS），用产品真实工具 + 真 PG + 真 converter 跑 16 跳 S6→S10：**3/3 全部 16/16 PASS、终态 S10、一致性视图 0 违规**；16 跳总耗时 1.52–1.73 s，最慢为 S6 接入 0.39–0.54 s（本轮给 golden-path harness 增加只增字段 `duration_ms`）。真 Host（HY4）live 回合：P6-01 PASS（TTFT 9354 ms、10.1 s、tokens 12330、零写），P6-05 FAIL `TTFT_EXCEEDED`（14189 ms > 3000 ms），`counterMetricsOk=false`、exit 3。首份真数据卡（`manual/real-data-funnel/build-real-card.mjs`，`executionMode=real_data_funnel`）：**cases=14 / passed=13 / passRate=0.9286**，`firstBreakdowns=[P6-05 TTFT_EXCEEDED 14189ms]`；P3 交接参考无业务表 artifact → `NO_REAL_EVIDENCE`、不计 passRate。
+  **真实产品问题（本轮）**：① Agent 首字延迟 9.3–14.2 s，远超 3 s 预算，是 HR 体感的第一问题；② P3“给本轮面试官的参考”不落业务表，无法从 DB 审计/回归（评测层只能看会话）；③ 确定性写链路很快（16 跳 1.5–1.7 s），瓶颈在模型回合而非 DB/工具；④ 同库多候选时 golden-path 固定面试时段会撞 `CONFLICT_SLOT`（改为一候选一库规避，非产品缺陷）。
+  **BLOCKED（必须如实记录）**：**本机不存在 `RECRUITMENT_CORPUS_ROOT` 与 `work/eval-cache`**（全盘检索与 User/Machine/Process 环境变量均为空），因此「真简历全漏斗」与「真实 Tier1/2 `DATA_READY` 实跑」无法执行；本轮用合成简历，结论只覆盖产品行为，不代表真实候选人分布。需要语料路径后才能补做。
+  **边界**：代码仅动 `test/eval/` 与 `manual/`（manual 不进包/不进 CI 商业模式，但 golden path 由 CI 跑，`duration_ms` 为只增字段）；不改产品代码/CI 语义；真实简历与个资只留机器本地 `work/`。
+  **状态**：数据门落地；真数据门实跑待语料；下一项按 D-201 = S6 端到端采集（真产品动作→PG 快照）或补真人标注集（Tier B）。
+
