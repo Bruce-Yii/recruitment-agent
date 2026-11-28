@@ -40,7 +40,7 @@ let port: number
 let server: Server
 
 async function httpJson(
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PUT',
   path: string,
   sessionId: string,
   body?: Record<string, unknown>,
@@ -94,9 +94,9 @@ before(async () => {
   registerSettingsHttp(hostCtx, { identity, database: cfg })
 
   // 通过真实 identity 注册表绑定 HR 与面试官两个 session
-  const bindHr = await httpJson('POST', '/recruitment/api/actor', SESSION_HR, { alias: 'recruiter' })
+  const bindHr = await httpJson('PUT', '/recruitment/api/actor', SESSION_HR, { alias: 'recruiter' })
   assert.equal(bindHr.status, 200, '绑定 recruiter session 应成功')
-  const bindInt = await httpJson('POST', '/recruitment/api/actor', SESSION_INT, { alias: 'interviewer_a' })
+  const bindInt = await httpJson('PUT', '/recruitment/api/actor', SESSION_INT, { alias: 'interviewer_a' })
   assert.equal(bindInt.status, 200, '绑定 interviewer_a session 应成功')
 })
 
