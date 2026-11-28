@@ -191,12 +191,12 @@ function resolveRepository() {
   }
 }
 
-/** 带 +08:00 偏移的 ISO-8601（工具只接受带偏移的时间）。 */
+/** 带 +08:00 偏移且保留毫秒精度的 ISO-8601（避免截断毫秒导致 as_of 落在刚批准的 rubric.created_at 之前触发 NO_APPROVED_RUBRIC 偶发红灯）。 */
 function toOffsetIso(date = new Date(), offsetMinutes = 480) {
   const t = new Date(date.getTime() + offsetMinutes * 60_000)
-  const p = (n) => String(n).padStart(2, '0')
+  const p = (n, w = 2) => String(n).padStart(w, '0')
   return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`
-    + `T${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}+08:00`
+    + `T${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}.${p(t.getUTCMilliseconds(), 3)}+08:00`
 }
 
 /** 现在 - N 秒（as_of / confirmed_at 必须不晚于服务端 now）。 */
