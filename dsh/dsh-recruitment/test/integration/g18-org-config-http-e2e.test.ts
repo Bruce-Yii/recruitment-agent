@@ -62,7 +62,9 @@ async function httpJson(
 before(async () => {
   db = await createIsolatedTestDatabase('g18_org_e2e')
   cfg = { ...testDatabaseConfig(), database: db.name, tenant_id: TENANT }
-  identity = createDemoActorIdentity()
+  const createdIdentity = createDemoActorIdentity()
+  assert.deepEqual([...createdIdentity.issues], [], '缺省 alias 映射不应有配置问题')
+  identity = createdIdentity.identity
 
   const routes = new Map<string, (req: IncomingMessage, res: ServerResponse) => void | Promise<void>>()
   server = createServer((req, res) => {
