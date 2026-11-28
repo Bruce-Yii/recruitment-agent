@@ -121,7 +121,7 @@ test('G-18 角色 E2E：创建 -> /config/org 读回 -> 软停用（保留审计
   })
   assert.equal(created.status, 200)
   const output = created.json.result as Record<string, unknown>
-  const roleId = String(output.role_id)
+  const roleId = String((output.role as Record<string, unknown>).role_id)
   assert.ok(roleId.length > 10)
 
   const orgAfterCreate = await httpJson('GET', SETTINGS_PATHS.configOrg, SESSION_HR)
@@ -165,7 +165,7 @@ test('G-18 招聘团队 E2E：创建带成员 -> /config/org 读回 -> 软停用
   })
   assert.equal(created.status, 200)
   const output = created.json.result as Record<string, unknown>
-  const teamId = String(output.team_id)
+  const teamId = String((output.team as Record<string, unknown>).team_id)
 
   const orgAfterCreate = await httpJson('GET', SETTINGS_PATHS.configOrg, SESSION_HR)
   const teams = orgAfterCreate.json.hiring_teams as Array<{ team_id: string; code: string; record_version: number }>
@@ -202,7 +202,7 @@ test('G-18 流程模板 E2E：创建 -> 追加阶段 S6 -> 软停用（保留审
   })
   assert.equal(created.status, 200)
   const output = created.json.result as Record<string, unknown>
-  const pipelineId = String(output.pipeline_template_id)
+  const pipelineId = String((output.pipeline as Record<string, unknown>).pipeline_template_id)
 
   const addedStage = await httpJson('POST', CONFIG_PIPELINE_PATH, SESSION_HR, {
     operation: 'add_stage',
