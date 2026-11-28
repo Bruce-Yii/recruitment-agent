@@ -270,7 +270,15 @@ const convResolved = resolveConverterConfig({
   python_bin: PYTHON_BIN,
   converter_dir: fileURLToPath(CONVERTER_DIR),
   // 边界收紧：harness 只允许读自己的合成 fixture 目录（产品 profile 的 allowed_roots 不包含仓库）。
-  allowed_roots: [fileURLToPath(new URL('./fixtures/', HERE))],
+  // 边界收紧：默认只允许读自己的合成 fixture 目录（产品 profile 的 allowed_roots 不包含仓库）。
+  // 真简历实跑用 `GOLDEN_PATH_ALLOWED_ROOTS` 显式追加机器本地目录（分号分隔）；不设则行为不变。
+  allowed_roots: [
+    fileURLToPath(new URL('./fixtures/', HERE)),
+    ...(process.env.GOLDEN_PATH_ALLOWED_ROOTS ?? '')
+      .split(';')
+      .map((p) => p.trim())
+      .filter((p) => p !== ''),
+  ],
   timeout_ms: 180_000,
 })
 if (convResolved.resolved === null) {
