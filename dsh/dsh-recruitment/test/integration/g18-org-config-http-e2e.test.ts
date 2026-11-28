@@ -120,14 +120,14 @@ test('G-18 角色 E2E：创建 -> /config/org 读回 -> 软停用（保留审计
     permission_scopes: ['CONFIG_ADMIN'],
   })
   assert.equal(created.status, 200)
-  const output = created.json.output as Record<string, unknown>
+  const output = created.json.result as Record<string, unknown>
   const roleId = String(output.role_id)
   assert.ok(roleId.length > 10)
 
   const orgAfterCreate = await httpJson('GET', SETTINGS_PATHS.configOrg, SESSION_HR)
   assert.equal(orgAfterCreate.status, 200)
-  const rolesAfterCreate = orgAfterCreate.json.roles as Array<{ id: string; code: string; record_version: number }>
-  const found = rolesAfterCreate.find((r) => r.id === roleId)
+  const rolesAfterCreate = orgAfterCreate.json.roles as Array<{ role_id: string; code: string; record_version: number }>
+  const found = rolesAfterCreate.find((r) => r.role_id === roleId)
   assert.ok(found, '新建角色应出现在 GET /recruitment/api/config/org 中')
   assert.equal(found.code, code)
 
@@ -149,8 +149,8 @@ test('G-18 角色 E2E：创建 -> /config/org 读回 -> 软停用（保留审计
   assert.equal(sqlRow.rows[0]?.record_version, 2)
 
   const orgAfterDeactivate = await httpJson('GET', SETTINGS_PATHS.configOrg, SESSION_HR)
-  const rolesAfterDeactivate = orgAfterDeactivate.json.roles as Array<{ id: string }>
-  assert.equal(rolesAfterDeactivate.some((r) => r.id === roleId), false, '软停用角色不应再出现在活跃组织视图中')
+  const rolesAfterDeactivate = orgAfterDeactivate.json.roles as Array<{ role_id: string }>
+  assert.equal(rolesAfterDeactivate.some((r) => r.role_id === roleId), false, '软停用角色不应再出现在活跃组织视图中')
 })
 
 test('G-18 招聘团队 E2E：创建带成员 -> /config/org 读回 -> 软停用（保留审计行）', async () => {
@@ -164,12 +164,12 @@ test('G-18 招聘团队 E2E：创建带成员 -> /config/org 读回 -> 软停用
     member_team_role: 'INTERVIEWER',
   })
   assert.equal(created.status, 200)
-  const output = created.json.output as Record<string, unknown>
+  const output = created.json.result as Record<string, unknown>
   const teamId = String(output.team_id)
 
   const orgAfterCreate = await httpJson('GET', SETTINGS_PATHS.configOrg, SESSION_HR)
-  const teams = orgAfterCreate.json.hiring_teams as Array<{ id: string; code: string; record_version: number }>
-  const found = teams.find((t) => t.id === teamId)
+  const teams = orgAfterCreate.json.hiring_teams as Array<{ team_id: string; code: string; record_version: number }>
+  const found = teams.find((t) => t.team_id === teamId)
   assert.ok(found, '新建团队应出现在 GET /recruitment/api/config/org 中')
 
   const deactivated = await httpJson('POST', CONFIG_TEAM_PATH, SESSION_HR, {
@@ -189,8 +189,8 @@ test('G-18 招聘团队 E2E：创建带成员 -> /config/org 读回 -> 软停用
   assert.equal(sqlRow.rows[0]?.record_version, 2)
 
   const orgAfterDeactivate = await httpJson('GET', SETTINGS_PATHS.configOrg, SESSION_HR)
-  const teamsAfter = orgAfterDeactivate.json.hiring_teams as Array<{ id: string }>
-  assert.equal(teamsAfter.some((t) => t.id === teamId), false, '软停用团队不应再出现在活跃组织视图中')
+  const teamsAfter = orgAfterDeactivate.json.hiring_teams as Array<{ team_id: string }>
+  assert.equal(teamsAfter.some((t) => t.team_id === teamId), false, '软停用团队不应再出现在活跃组织视图中')
 })
 
 test('G-18 流程模板 E2E：创建 -> 追加阶段 S6 -> 软停用（保留审计行）', async () => {
@@ -201,7 +201,7 @@ test('G-18 流程模板 E2E：创建 -> 追加阶段 S6 -> 软停用（保留审
     name: 'G18 端到端测试流程',
   })
   assert.equal(created.status, 200)
-  const output = created.json.output as Record<string, unknown>
+  const output = created.json.result as Record<string, unknown>
   const pipelineId = String(output.pipeline_template_id)
 
   const addedStage = await httpJson('POST', CONFIG_PIPELINE_PATH, SESSION_HR, {
@@ -214,8 +214,8 @@ test('G-18 流程模板 E2E：创建 -> 追加阶段 S6 -> 软停用（保留审
   assert.equal(addedStage.status, 200)
 
   const orgAfterStage = await httpJson('GET', SETTINGS_PATHS.configOrg, SESSION_HR)
-  const pipes = orgAfterStage.json.pipeline_templates as Array<{ id: string; record_version: number; stages: unknown[] }>
-  const found = pipes.find((p) => p.id === pipelineId)
+  const pipes = orgAfterStage.json.pipeline_templates as Array<{ pipeline_template_id: string; record_version: number; stages: unknown[] }>
+  const found = pipes.find((p) => p.pipeline_template_id === pipelineId)
   assert.ok(found, '新建流程模板应出现在 /config/org 中')
   assert.equal(found.record_version, 2)
 
@@ -236,8 +236,8 @@ test('G-18 流程模板 E2E：创建 -> 追加阶段 S6 -> 软停用（保留审
   assert.equal(sqlRow.rows[0]?.record_version, 3)
 
   const orgAfterDeactivate = await httpJson('GET', SETTINGS_PATHS.configOrg, SESSION_HR)
-  const pipesAfter = orgAfterDeactivate.json.pipeline_templates as Array<{ id: string }>
-  assert.equal(pipesAfter.some((p) => p.id === pipelineId), false, '软停用流程模板不应再出现在活跃组织视图中')
+  const pipesAfter = orgAfterDeactivate.json.pipeline_templates as Array<{ pipeline_template_id: string }>
+  assert.equal(pipesAfter.some((p) => p.pipeline_template_id === pipelineId), false, '软停用流程模板不应再出现在活跃组织视图中')
 })
 
 test('G-18 权限与未绑定闸门 fail-closed：未绑定 409、面试官 403 且均零写库', async () => {
