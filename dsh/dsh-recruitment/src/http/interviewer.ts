@@ -509,6 +509,25 @@ export interface InterviewerReferencePoint {
   readonly basis: InterviewerReferencePointBasis
 }
 
+/**
+ * P3 已落库的跨轮参考简报（只读回显，**不改**既有 `brief` / `round_focus` 一块）。
+ *
+ * 只有该 interview 存在 `is_current=true` 的 `interview_brief` 行时，对应元素才出现
+ * `persisted_brief` 键；没有行时键**不出现**（既不是 null 也不是空对象），因此跨刷新
+ * 读回稳定，而旧降级路径（`brief` 来自模板/rubric）的响应形状逐字不变。
+ *
+ * 作者显示名从 `actor.display_name` 读（没有显示名时是 null，不编造）；不吐任何内部 id。
+ */
+export interface PersistedInterviewBrief {
+  readonly revision_no: number
+  readonly source: 'AGENT' | 'HUMAN' | 'SYSTEM'
+  readonly briefing_md: string
+  readonly uncovered_dims: string[]
+  readonly recommended_dims: string[]
+  readonly created_at: string
+  readonly created_by_display_name: string | null
+}
+
 /** `interviews[]` 的一个元素（§1.4）。 */
 export interface InterviewerRow {
   readonly interview_id: string
@@ -558,6 +577,11 @@ export interface InterviewerRow {
   readonly reference_points: readonly InterviewerReferencePoint[]
   /** docs/34 §2：候选人的置顶 PIN + 本轮 HANDOFF（上一轮留的追问）；恒给出，不改旧键形状。 */
   readonly candidate_constraints: InterviewerCandidateConstraints
+  /**
+   * 加法键：已落库的当前 interview_brief（跨刷新稳定读回）。
+   * **无持久化行时整个键省略**；既有 `brief` / `round_focus` 的形状与内容一个键都不改。
+   */
+  readonly persisted_brief?: PersistedInterviewBrief
 }
 
 /** 工作台投影响应（§1.4）。 */
@@ -767,6 +791,30 @@ const PRIOR_ROUND_SQL = `
 `
 
 // =====================================================================
+/**
+ * P3（加法）：一次只读查询取回本批面试各自**当前**的 interview_brief。
+ *
+ * 每 interview 只有一行 `is_current=true`（由迁移的唯一索引保证）；这里不 ORDER/LIMIT，
+ * 读回后按 interview_id 挂到对应元素。没有行 = 键不出现（走既有降级逻辑）。
+ * 只读、tenant 过滤；**不 import 产品写路径**，只是本文件既有事务内的一条 SELECT。
+ */
+const INTERVIEW_BRIEF_SQL = `
+  select b.interview_id::text as interview_id,
+         b.revision_no,
+         b.source,
+         b.briefing_md,
+         b.uncovered_dims,
+         b.recommended_dims,
+         b.created_at,
+         a.display_name
+    from recruitment.interview_brief b
+    left join recruitment.actor a on a.id = b.created_by_actor_id
+   where b.tenant_id = $1::uuid
+     and b.interview_id = any($2::uuid[])
+     and b.is_current
+`
+
+// =====================================================================
 //  §1.5 扩展行的类型（SQL 别名逐字对应；单测直接喂假行）
 // =====================================================================
 
@@ -835,6 +883,18 @@ export interface PriorRoundRow {
   readonly scorecard_items: unknown
 }
 
+/** `INTERVIEW_BRIEF_SQL` 的一行（jsonb 已由 pg 解析成 JS 值）。 */
+export interface InterviewBriefReadRow {
+  readonly interview_id: string
+  readonly revision_no: number
+  readonly source: string
+  readonly briefing_md: string
+  readonly uncovered_dims: unknown
+  readonly recommended_dims: unknown
+  readonly created_at: Date | string
+  readonly display_name: string | null
+}
+
 // =====================================================================
 //  小工具（严格类型防御：库里的 jsonb 是外部输入，形状不能假设）
 // =====================================================================
@@ -879,6 +939,20 @@ function isoOrNull(value: unknown): string | null {
 /** 数组或空数组（jsonb 列可能被脏数据写成非数组）。 */
 function asArray(value: unknown): readonly unknown[] {
   return Array.isArray(value) ? value : []
+}
+
+/** jsonb 字符串数组 → `string[]`（非字符串元素跳过，不把数字/对象冒充维度键）。 */
+function stringArrayOf(value: unknown): string[] {
+  const out: string[] = []
+  for (const item of asArray(value)) {
+    if (typeof item === 'string') out.push(item)
+  }
+  return out
+}
+
+/** brief 的受控来源集（与冻结契约 `source: 'AGENT' | 'HUMAN' | 'SYSTEM'` 对齐）。 */
+function briefSourceOf(value: unknown): 'AGENT' | 'HUMAN' | 'SYSTEM' | null {
+  return value === 'AGENT' || value === 'HUMAN' || value === 'SYSTEM' ? value : null
 }
 
 /**
@@ -2385,6 +2459,55 @@ async function loadPriorRoundRows(
 }
 
 /**
+ * P3 加法：一次只读查询取回本批面试的当前 interview_brief，按 interview_id 分组。
+ *
+ * 没有行 → 空 Map（调用方让 `persisted_brief` 键整个省略，既有降级路径不变）；
+ * 读到一行但 `source` 不是受控值时也跳过（不猜一个来源）。每 interview 只有一行
+ * `is_current=true`，若库被脏数据破坏出现多行则只取第一行（稳定，不抛错）。
+ *
+ * @param client - 只读事务内连接（本函数只发 SELECT）。
+ * @param tenantId - 租户（只从配置来）。
+ * @param facts - 当前行（只用 interviewId 做批量过滤）。
+ */
+export async function loadPersistedBriefs(
+  client: DatabaseClient,
+  tenantId: string,
+  facts: readonly InterviewerFact[],
+): Promise<ReadonlyMap<string, PersistedInterviewBrief>> {
+  const result = new Map<string, PersistedInterviewBrief>()
+  if (facts.length === 0) return result
+
+  // 兼容未应用 0026 的旧库：表不存在时如实降级为"无持久化简报"（既有 brief/round_focus 不变），
+  // 绝不让 42P01 把面试官视图打成 500。
+  const tableExists = (await client.query<{ present: boolean }>(
+    `select to_regclass('recruitment.interview_brief') is not null as present`,
+  )).rows[0]?.present === true
+  if (!tableExists) return result
+
+  const rows = (await client.query<InterviewBriefReadRow>(INTERVIEW_BRIEF_SQL, [
+    tenantId,
+    facts.map((fact) => fact.interviewId),
+  ])).rows
+  for (const row of rows) {
+    const interviewId = text(row.interview_id)
+    const source = briefSourceOf(row.source)
+    const createdAt = isoOrNull(row.created_at)
+    if (interviewId === null || source === null || createdAt === null) continue
+    if (result.has(interviewId)) continue
+    result.set(interviewId, {
+      revision_no: integerOr(row.revision_no, 0),
+      source,
+      briefing_md: typeof row.briefing_md === 'string' ? row.briefing_md : '',
+      uncovered_dims: stringArrayOf(row.uncovered_dims),
+      recommended_dims: stringArrayOf(row.recommended_dims),
+      created_at: createdAt,
+      created_by_display_name: text(row.display_name),
+    })
+  }
+  return result
+}
+
+/**
  * 旧库兼容：迁移 0019 之前没有 `recruitment.candidate_constraint` 表，
  * 直接 `select ... from recruitment.candidate_constraint` 会让整个面试官读接口 500。
  * 用 `to_regclass` 探测一次（tenant 无关；不存在返回 null，不抛 42P01）。
@@ -2498,6 +2621,10 @@ function groupCandidateConstraintRows(
  * 前置轮次的授权依据是"我是**当前这一轮**的面试官"（`MY_INTERVIEW_IDS_SQL` 不变），
  * 未分配仍是既有 403 且零行；全部 SELECT，没有新增写路径。
  *
+ * P3（加法）：再用**一条**只读 SELECT（`INTERVIEW_BRIEF_SQL`）取回本批面试的当前
+ * `interview_brief`，按 interview_id 挂成可选 `persisted_brief`。没有行时**键不出现**，
+ * 既有 `brief`/`round_focus` 的降级逻辑与响应形状一个键都不改。
+ *
  * W3b 的降级语义（每一行独立判定，**不猜**）：
  *   · `round_focus` 只有在"模板 job 一致 + round_no 一致 + 至少贡献一项内容"时才是
  *     `ROUND_CONFIG`；跨岗位/轮次不符/模板空 → `JOB_BASE`（`available=false` + 中文 reason）；
@@ -2586,6 +2713,8 @@ export async function readInterviewerWorkspace(
   const priorRowsByInterview = await loadPriorRoundRows(client, tenantId, found)
   // docs/34 §2：候选约束（置顶 PIN + 本轮 HANDOFF），两条批量 SELECT 后按面试分组。
   const constraintsByInterview = await loadCandidateConstraints(client, tenantId, found)
+  // P3 加法：当前 interview_brief（一条批量 SELECT），无行时键不出现。
+  const briefByInterview = await loadPersistedBriefs(client, tenantId, found)
 
   for (const fact of found) {
     const mapped = toInterviewRow({
@@ -2595,7 +2724,8 @@ export async function readInterviewerWorkspace(
       priorRoundRows: priorRowsByInterview.get(fact.interviewId) ?? [],
       candidateConstraints: constraintsByInterview.get(fact.interviewId),
     })
-    interviews.push(mapped.row)
+    const persistedBrief = briefByInterview.get(fact.interviewId)
+    interviews.push(persistedBrief === undefined ? mapped.row : { ...mapped.row, persisted_brief: persistedBrief })
     issues.push(...mapped.issues)
   }
 

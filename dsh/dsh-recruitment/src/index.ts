@@ -118,6 +118,8 @@ import {
   createCandidateConstraintTool,
   unconfiguredCandidateConstraintTool,
 } from './tools/candidate-constraint.ts'
+// D-210 第一部分：面试前简报写入（带写身份 + interviewer/角色 RBAC）。
+import { createInterviewBriefSaveTool } from './tools/interview-brief-save.ts'
 import {
   createStageAdvanceTool,
   unconfiguredStageAdvanceTool,
@@ -1287,6 +1289,17 @@ export function apply(
       database: database.resolved,
       identity: actorIdentity,
     })
+  // D-210 第一部分：简报写库，同 candidate_constraint 一批装配写身份；缺库配置时同名替身。
+  const interviewBriefSave = database.resolved === null
+    ? notConfiguredTool(
+      'recruitment_interview_brief_save',
+      'Save the interviewer pre-brief for one interview (versioned, append-only, RBAC-gated).',
+      database.issues,
+    )
+    : createInterviewBriefSaveTool({
+      database: database.resolved,
+      identity: actorIdentity,
+    })
   // 执行追溯（Notion 08 §11.3 第 9 步）：只读。
   const traceGet = database.resolved === null
     ? unconfiguredTraceGetTool(database.issues)
@@ -1336,6 +1349,8 @@ export function apply(
     stageAdvance,
     // 碎片约束置顶 + 下一轮交接提醒（32 → 33）：人原话写入，带写身份、不接 approval。
     candidateConstraint,
+    // D-210 第一部分：面试前简报写入（interviewer / HR / HM RBAC）。
+    interviewBriefSave,
     interviewSchedule,
     interviewGet,
     transcriptImport,

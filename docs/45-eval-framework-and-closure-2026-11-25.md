@@ -216,3 +216,12 @@
 
 
 
+
+
+### Phase 3 · P3 面试参考落库与真实提取（D-210，2026-11-29）
+
+- [x] `recruitment.interview_brief`（0026）：版本化/禁删/不可变；唯一 current 行；`db/verify-0026.sql` 结构断言。
+- [x] 写路径：`recruitment_interview_brief_save`（RBAC：该场面试官或 HR/HM；命令式/评分泄露/机器文本 fail-closed）。
+- [x] 面试官回读：`persisted_brief` 加法键，跨刷新稳定；旧库 `to_regclass` 降级不破坏既有 `brief/round_focus`。
+- [x] Eval P3：库里有真行即直接读取（expected 由 scorecard 独立算）；真机检出“已覆盖维度被错列为未覆盖”。
+- [ ] 人工编辑入口（UI）未做；写入来源当前 AGENT/HUMAN/SYSTEM 闭集。

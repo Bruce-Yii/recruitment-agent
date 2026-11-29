@@ -1613,6 +1613,13 @@ begin
   end if;
 end $$;
 
+
+-- [0026 D-210 第一部分] interview_brief 专项自检（只读断言）。
+-- 独立文件由 verify.sql 直接 \i 接入汇总；assert 失败即整体 exit != 0。
+-- 表不存在时 SKIP（旧库仍可通过 verify）。psql 从仓库根目录 -f db/verify.sql 运行时，
+-- 相对路径 db/verify-0026.sql 可直接解析。
+\i db/verify-0026.sql
+
 \echo ''
 \echo '=== ROLLBACK：自检不改变数据库 ==='
 rollback;
