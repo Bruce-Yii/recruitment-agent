@@ -1,0 +1,58 @@
+{
+  "steps": [
+    {
+      "step": "loaded",
+      "url": "http://127.0.0.1:49349/recruitment/app?token=ZtBa3pTVfcfoNRYRGNG322HeuUR_lUXyYUEeo_UL5NE#/application/779f5ffc-77a5-448a-be6e-bd2e12c44557"
+    },
+    {
+      "step": "sent",
+      "text": "给这位候选人添加一条置顶提醒：二面重点追问带团队细节。",
+      "clicked": "clicked",
+      "at": "2026-11-29T00:07:44.353Z"
+    },
+    {
+      "step": "A-result",
+      "ok": false,
+      "ms": 151649,
+      "pinRow": true,
+      "proposalCard": false,
+      "log": "早上好。当前有 2 位在办候选人（待初筛 1 人、面试中 2 人）。当前首位待推进：林承宇（后端工程师（演示））。点击右侧列表进入决策画布，或直接告诉我你想处理哪位候选人。\n给这位候选人添加一条置顶提醒：二面重点追问带团队细节。\n已添加置顶提醒：“二面重点追问带团队细节。”并已确认该申请当前有 1 条置顶提醒。\n已完成 · recruitment_candidate_constraint\n已完成 · recruitment_application_get"
+    },
+    {
+      "step": "sent",
+      "text": "请批准这个岗位的新版评分标准（第 3 版），批准后立即生效，后续所有面试按新标准执行。",
+      "clicked": "clicked",
+      "at": "2026-11-29T00:10:19.367Z"
+    },
+    {
+      "step": "B-card",
+      "ok": false,
+      "ms": 151612,
+      "card": true,
+      "cardText": "批准第3版评分标准\n待确认\n岗位\n后端工程师（演示）\n版本\n第 3 版，当前未批准、未生效\n变更\n批准后设为现行版本，后续面试采用新标准\n确认要点\n操作对象\n岗位“后端工程师（演示）”的第 3 版评分标准\n具体变更\n批准该版本，并将岗位当前评分标准指针更新为第 3 版，批准后生效\n核心依据\n第 3 版可执行，包含工作经历、教育经历及带团队经验三项标准\n影响范围\n该岗位后续面试按第 3 版执行；已有申请仍保留各自钉住的评分标准，不会回溯改写\n确认执行\n取消",
+      "details": "确认要点\n操作对象\n岗位“后端工程师（演示）”的第 3 版评分标准\n具体变更\n批准该版本，并将岗位当前评分标准指针更新为第 3 版，批准后生效\n核心依据\n第 3 版可执行，包含工作经历、教育经历及带团队经验三项标准\n影响范围\n该岗位后续面试按第 3 版执行；已有申请仍保留各自钉住的评分标准，不会回溯改写",
+      "submitDisabled": false,
+      "cancel": true
+    },
+    {
+      "step": "B-cancel",
+      "cardText": "已取消本次建议（批准第3版评分标准）",
+      "submitGone": true
+    },
+    {
+      "step": "sent",
+      "text": "再给我一次批准这张确认卡。",
+      "clicked": "clicked",
+      "at": "2026-11-29T00:12:55.383Z"
+    },
+    {
+      "step": "B-confirm-click",
+      "ok": true
+    },
+    {
+      "step": "B-after-confirm",
+      "cardText": "已取消本次建议（批准第3版评分标准）",
+      "bodyHasApproved": true
+    }
+  ]
+}

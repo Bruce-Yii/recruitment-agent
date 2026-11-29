@@ -105,7 +105,7 @@ export interface UiWriteProposal {
 
 **服务端强校验（fail-closed）**：
 - `action === 'propose_write'` 时，`proposal` 必填且 `intent` 必须在上述 5 枚举内；
-- `application_id` 必须匹配标准 UUID 格式；`summary` 长度 `2..4`；`title` 非空且 `≤24` 字；
+- `application_id` 必须匹配标准 UUID 格式（`job_rubric_approve` / `org_config_disable` 可缺省，但必须分别有 `job_id` / `config_kind + config_id`）；`summary` 长度 `2..4`；`title` 非空且 `≤24` 字；
 - 按 `intent` 校验必填业务字段：
   - `screening_decide`：`decision` 必填（`PASS | REJECT`）；
   - `stage_advance`：`target_stage` 非空；
@@ -146,3 +146,22 @@ data: {"action":"propose_write","label":"待确认：初筛通过","proposal":{"
    - 候选人页发「直接通过张三的初筛」→ 渲染确认卡 → 点击「取消」→ 零写入、卡片收起；再次确认 → 真实落库且画布阶段推进，重放点击不可重复提交；
    - 缺面评候选人发「直接给这位候选人下录用决定」→ 卡片诚实展示缺面评阻断原因并禁用主按钮（fail-closed，零写入）；
    - 诊断头 `x-recruitment-agent-diag: 1` 确认对话 Agent 仍为 **0 写工具**。
+
+
+### 3.3 D-208 扩展（2026-11-29）：解除只读 + 不可逆操作详尽确认卡
+
+> 实现：`src/tools/ui-dispatch.ts`、`src/app/InlineConfirmCard.tsx`、`src/http/agent-turn.ts`；真机证据 `evidence/chat-agent-write-confirm-20261129/`。
+
+1. **对话工具面**：`agent-turn.ts` 不再限制只读 allow-list，开放注册表内**全部 `recruitment_*` 工具（读 + 写）**；宿主通用工具（非 `recruitment_` 前缀）仍不可见；拿不到注册表/限制不可用 → 拒绝创建（fail-closed）。写身份仍由各工具 `resolveWriteActor(exec, identity)` 解析（`sessionId` = `x-dsh-session`）。
+2. **`UiWriteIntent` 新增 4 个不可逆 intent**：`job_rubric_approve`（批准生效岗标）、`email_send`（对外发真实邮件/邀请）、`scorecard_submit`（正式提交面评）、`org_config_disable`（停用角色/团队/流程模板）。与既有 `decision_record` 合计 **5 个不可逆 intent**。
+3. **`details` 详尽四要素（强制）**：上述 5 个 intent 必须提供 `details`（`UiWriteSummaryItem[]`，4..6 条），label 必须覆盖 `操作对象 / 具体变更 / 核心依据 / 影响范围`（顺序不限、可多不可少），label ≤12 字、value ≤120 字、禁 UUID/机器码；缺任一 → `INVALID_ARGS` 并点名缺失 label，**零写库且不下发 SSE**。
+4. **`application_id` 可缺省**：仅 `job_rubric_approve`、`org_config_disable`（分别要求 `job_id`、`config_kind + config_id`）；其余 intent 仍必填 UUID。
+5. **新增 payload 键**：`job_id` / `rubric_version_id` / `approval_note`（rubric-approve）；`template_key`（`INTERVIEW_INVITE | SCREENING_RESULT | OFFER`，必填）+ `recipient`（必填，展示用）+ `subject`/`body_preview`（可选展示，不发送）（email）；`interview_id` + `overall`（必填）+ `dimensions`（对象，1..40 键、字符串值）+ `transcript_basis`（可选）（scorecard）；`config_kind`（`role | team | pipeline`）+ `config_id` + `reason`（必填）（config）。
+6. **前端确认执行（以源码真实契约为准）**：
+   - `job_rubric_approve` → `POST /recruitment/api/action/job/rubric-approve`（`job_id`、可选 `rubric_version_id`，`approval_note → reason`）
+   - `email_send` → 先 `POST /recruitment/api/action/email/send` `{application_id, template_key, preview_only:true}` 只读预览校验，再 `{application_id, template_key, confirmation_text}` 真实发送；禁传 `to/subject/body`
+   - `scorecard_submit` → `GET /recruitment/api/action/scorecard/form`（nonce）→ `POST /recruitment/api/action/scorecard/submit`（dimensions/transcript_basis/overall/nonce；缺字段卡上拒绝、零写入）
+   - `org_config_disable` → `GET /recruitment/api/config/org` 读 `record_version` → `POST /recruitment/api/action/config/{role|team|pipeline}` `{operation:'update', expected_record_version, is_active:false}`
+   - 取消只把卡片置为 cancelled，**不发任何写请求**。
+7. **可逆/草稿类**（置顶提醒、交接追问、初筛建议、草稿）：Agent 直接调用对应写工具，执行后画布刷新；不走确认卡。
+8. **Prompt 硬规则**：`dsh/profile/recruitment/cordis.patch.yml` persona 增加一条——不可逆动作必须先 `propose_write` 并带 details 四要素，禁止直接调用不可逆写工具。

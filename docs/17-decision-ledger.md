@@ -2251,3 +2251,12 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **7 份真简历合计**（5 talent_pool + 1 odoo + 1 codex）：**6/7 跑完 S6→S10**，1 份（talent_pool-07，11 页/1 HARD）按 HOLD 闸门停在 S7。真数据卡：`cases=30 / passed=28 / passRate=0.9333`；firstBreakdowns 仍为 `P5-01@313741f9 HOP_FAILED`（HOLD 链）与 `P6-05 TTFT_EXCEEDED 14189ms`。
   **教训（升级）**：涉及语料先读 `converter/corpus/build_corpus.py` 的 `ROOTS` + `manifest.jsonl`，再全盘搜；三次误报“不存在”都是没先读本仓既有定义。
   **下一项**：Tier2 基准缓存（jobresqa/owasp 先做，ASR 大件另议）；把 77 份做成 G1/G2 定时回归；HOLD→supersede 的 UI 引导真机验证。
+
+- **D-208（2026-11-29，总控；对话 Agent 解除只读 + 不可逆操作详尽确认卡，真机 A/B 两场景通过）**
+  **来源**：产品负责人 2026-11-29 任务派发（基于 `main@40abebe`）。**取代** `agent-turn.ts` 头注释里"v1 对话只给只读工具"的旧口径（原为安全收口，本次按产品要求放开写工具，但不可逆动作改为**人点确认卡**）。
+  **实现**：① `agent-turn.ts` 工具面改为**全部 `recruitment_*`（读+写）**，宿主通用工具仍不可见，拿不到注册表则拒绝创建（fail-closed）；`sessionId = x-dsh-session`，写身份由各工具 `resolveWriteActor` 解析，不绕过。② `ui-dispatch.ts` 新增 4 个不可逆 intent（`job_rubric_approve`/`email_send`/`scorecard_submit`/`org_config_disable`），与 `decision_record` 一起**强制 `details` 四要素**（操作对象/具体变更/核心依据/影响范围；4..6 条、label ≤12、value ≤120、禁机器码；缺一点名 `INVALID_ARGS` 零写入）；`application_id` 仅对这两个无申请语境的 intent 可缺省。③ `InlineConfirmCard.tsx` 渲染「确认要点」区块（`app-chat-confirm-details`），4 个新 intent 按源码真实契约调既有同源 action（rubric-approve；email 先 preview_only 再 send；scorecard GET form 拿 nonce 再 submit；config GET org 读 record_version 再 update），取消零请求。④ prompt 新增硬规则（不可逆必须先 propose_write + details）。⑤ 可逆/草稿类由 Agent 直接执行。
+  **真机证据**（Host 49349 / HY4 / `ra_chat_tools_demo` 真 PG / Chrome CDP 9228 / 1440；`evidence/chat-agent-write-confirm-20261129/`）：
+  - **A 可逆**：对话「添加置顶提醒：二面重点追问带团队细节」→ Agent **直接**调 `recruitment_candidate_constraint`（无确认卡），psql 读回 `candidate_constraint` 新增 1 行 `PIN|created_by=…0103`。
+  - **B 不可逆**：对话「批准第 3 版评分标准」→ 确认卡展示四要素（操作对象/具体变更/核心依据/影响范围，文案见证据）；**取消** → 卡片 `已取消本次建议`、提交按钮消失、v3 审批 `decided_at=08:15:29` 明显晚于取消点击（零写入间接三证）；**确认** → psql 读回 `approval v3=APPROVED` + `job.current_rubric_version_id=v3`。
+  **验证**：`tsc --noEmit`=0、`tsc -p tsconfig.server.json`=0、全量 `node test/run-all.mjs --test-concurrency=1`（干净库）= **3203 tests / 3196 pass / 0 fail / 7 declared skips**；单测 `ui-dispatch-propose-write` 13 + `chat-confirm-bodies` 7 全过；`tsdown` 构建通过（lib 已重建）。
+  **边界**：真机只验了 `job_rubric_approve`；`email_send`/`scorecard_submit`/`org_config_disable` 的请求构造有离线单测但未端到端（邮箱连接器未配、scorecard 需 interviewer 身份、config 需先建团队）；取消零写入为间接三证而非取消瞬间快照。安全口径：**放开不等于裸奔**——不可逆动作必须先出确认卡且服务端对 details 强校验，任一缺失 fail-closed 零写入。

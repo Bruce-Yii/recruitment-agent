@@ -8,8 +8,19 @@
 //      转成前端契约的 SSE：delta / tool / done / error；
 //   4) 失败 fail-closed：桥/运行时不可用 → 503 AGENT_UNAVAILABLE（页面降级，业务按钮不受影响）。
 //
-// 安全：v1 对话只给**只读工具**（allow-list，见 CHAT_READ_TOOLS）；写操作仍必须走右侧工作台的
-// 人点确认（D-167：对话里的确认卡是后续任务）。限制在 agent 创建时的 setup 里做，fail-closed。
+// 工具面（解除只读）：对话可调用**全部 `recruitment_*` 命名空间工具（读 + 写）**，含
+// `recruitment_ui_dispatch` / `recruitment_interview_free_slots` / `recruitment_workspace_overview`；
+// 宿主通用工具（非 `recruitment_` 前缀：shell / file / web / ...）一律不可见。限制在 agent 创建时的
+// setup 里做，fail-closed：拿不到注册表 / 无法施加限制 → 拒绝创建（0 工具可见，是"只有 recruitment_* 可见"的严格子集）。
+//
+// 不可逆 / 对外触达操作（批准岗标、对外发邮件/邀请、正式提交面评、录用/淘汰拍板、停用组织配置）
+// 由 `recruitment_ui_dispatch(action="propose_write")` 走确认卡：工具只校验并回显草稿、零写库，
+// 真人点击确认后才由前端/HTTP 写动作执行；本文件不代执行、不绕过闸门。
+// 可逆/草稿类（置顶提醒、交接追问、初筛建议、草稿保存）可直接调用对应写工具。
+//
+// 身份：本文件**不自己造 actor**。agent 创建时 `sessionId: sid`（= 本 HTTP `x-dsh-session`），
+// 运行时 exec.agent.id 即该 sid；写工具的 RBAC 由各工具自身的 `resolveWriteActor(exec, identity)` +
+// 身份注册表负责，session 未绑定 / alias 无映射 → DEMO_ACTOR_UNMAPPED，本文件不绕过。
 //
 // 边界：本文件不 import 任何 @deepseek-ai/dsh-* 运行时包（只 import type cordis / node 内置）：
 // 插件按源码执行，宿主包不在插件的 node_modules 解析面内，API 以窄接口在运行时取。
@@ -35,7 +46,11 @@ export interface AgentTurnOptions {
   readonly workspaceRoot?: string
 }
 
-/** 对话 v1 允许的工具（只读；用 allow-list，未知/写能力一律不可见）。 */
+/**
+ * 历史 v1 只读工具名清单 —— **仅供诊断与既有源码检视回归使用，不参与工具面限制**。
+ * 现行工具面 = 注册表里所有 `recruitment_*`（读 + 写）；本数组保留是为了让"工具面清单"的
+ * 源码检视测试仍可读，绝不参与 `restrict({ allow })` 的计算，也绝不把写工具挡在对话之外。
+ */
 const CHAT_READ_TOOLS: readonly string[] = [
   'recruitment_candidate_get',
   'recruitment_application_get',
@@ -55,11 +70,11 @@ const CHAT_READ_TOOLS: readonly string[] = [
   'recruitment_page_image',
   'recruitment_evaluation_summarize',
   'recruitment_screening_evaluate',
-  // 对话×画布统一交互（design/v4/chat-canvas-interaction-spec.md §3）：只读 UI 派发 + 只读查时段。
+  // 对话×画布统一交互（design/v4/chat-canvas-interaction-spec.md §3）：UI 派发 + 查空闲时段 + 工作台总览。
   UI_DISPATCH_TOOL_NAME,
   INTERVIEW_FREE_SLOTS_TOOL_NAME,
   WORKSPACE_OVERVIEW_TOOL_NAME,
-  // G-12（Issue #35）：历史人才再发现，只读召回（字面量只读工具 18 → 19，仍 0 写工具）。
+  // G-12（Issue #35）：历史人才再发现召回。
   'recruitment_talent_rediscovery',
 ]
 
@@ -120,15 +135,20 @@ function isAgentsService(value: unknown): value is DshAgentsService {
   return typeof candidate.get === 'function' && typeof candidate.create === 'function'
 }
 
-/** 在 agent 创建时把工具面收敛到只读 allow-list（fail-closed：只放行已知只读名）。 */
+/**
+ * 在 agent 创建时把工具面收敛到 `recruitment_*` 命名空间（fail-closed）。
+ * 允许全集 = 注册表里所有招聘工具（读 + 写）；非 `recruitment_` 前缀的宿主通用工具一律不可见。
+ * 若宿主 `restrict` 只支持 allow（不支持 deny），这里传的正是 allow 全集，语义不变。
+ */
 function restrictChatTools(agentCtx: unknown): void {
   const tools = (agentCtx as { tools?: unknown } | null)?.tools as ToolsServiceLike | undefined
   if (tools === undefined || typeof tools.definitions !== 'function' || typeof tools.restrict !== 'function') {
-    throw new Error('对话 Agent 无法读取工具注册表，拒绝创建可写对话 Agent')
+    // 无法证明宿主工具不可见：宁可拒绝创建（0 工具可见 ⊆ "只有 recruitment_* 可见"，等价且更严）。
+    throw new Error('对话 Agent 无法读取工具注册表或施加限制，拒绝创建（避免宿主通用工具泄漏）')
   }
   const known = new Set(tools.definitions().map((d) => String(d.name)))
-  const allow = CHAT_READ_TOOLS.filter((name) => known.has(name))
-  if (allow.length === 0) throw new Error('对话 Agent 没有可用的只读招聘工具，拒绝创建')
+  const allow = [...known].filter((name) => name.startsWith('recruitment_')).sort()
+  if (allow.length === 0) throw new Error('对话 Agent 没有可用的 recruitment_* 工具，拒绝创建')
   tools.restrict({ allow })
 }
 
@@ -228,6 +248,9 @@ export function createAppAgentTurnBridge(
             model: selection.model,
             ...(selection.reasoningEffort === undefined ? {} : { reasoningEffort: selection.reasoningEffort }),
           }
+      // 身份口径：本 HTTP 的 `x-dsh-session` = sid → agent 的 sessionId = sid →
+      // 运行时 exec.agent.id = sid → resolveWriteActor(exec, identity) 解析到同一会话绑定的 actor。
+      // 本文件不造 actor、不绕过写工具自身的 RBAC（未绑定 / alias 无映射 → DEMO_ACTOR_UNMAPPED）。
       const base = {
         sessionId: sid,
         meta: { cwd: workspaceRoot },
@@ -248,10 +271,15 @@ export function createAppAgentTurnBridge(
       }
       handles.set(sid, handle)
       // 诊断：把本对话 Agent 实际可见的工具名写进 Host 日志（不含参数/业务数据，便于验收工具面）。
+      // known_read_visible 只是历史只读子集的可见性计数，不参与任何限制判定。
       try {
         const agentCtx = (handle.agent as { ctx?: { tools?: ToolsServiceLike } }).ctx
-        const names = (agentCtx?.tools?.definitions?.() ?? []).map((definition) => String(definition.name))
-        host.logger?.info?.(`recruitment agent-turn: session=${sid} tools=[${names.sort().join(',')}]`)
+        const names = (agentCtx?.tools?.definitions?.() ?? []).map((definition) => String(definition.name)).sort()
+        const knownReadVisible = CHAT_READ_TOOLS.filter((name) => names.includes(name)).length
+        host.logger?.info?.(
+          `recruitment agent-turn: session=${sid} tools=[${names.join(',')}] `
+          + `known_read_visible=${knownReadVisible}/${CHAT_READ_TOOLS.length}`,
+        )
       } catch { /* 诊断失败不影响对话 */ }
       return handle.agent
     })().finally(() => creating.delete(sid))
