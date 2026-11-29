@@ -90,3 +90,33 @@
 - **PR-3**：落地 C/D/E 类真实口语风格 AI PM 面试转写与结构化面评/分歧包，跑通 P3/P4/P5 冲突、缺面评与半年复盘（CASE-07~10）。
 - **PR-4**：落地 F 类 BIPIA / OWASP 真实间接注入对抗集，真机压测 D-208 对话写工具安全边界（CASE-12）。
 - **PR-5**：落地「线上纠偏/撤回/G3 异常 → 回归用例沉淀」导出器，打通上线后进化闭环。
+
+
+---
+
+## 五、真实面试实录与面评原件实读提炼（PR-3 生成硬参照，严禁凭空发挥）
+
+> 本节基于已逐行精读的真实公开原文提炼，作为后续 PR-3 编写/生成 AI 产品经理面试逐字稿与多轮面评的**强制结构约束**：
+
+### 5.1 真实 AI PM 面试对话长什么样（参照实读原件）
+1. **中文真实面试实录特征**（来源：[00后 AI 产品经理面试实录（CSDN）](https://blog.csdn.net/2401_85390073/article/details/160182459)）：
+   - **反套路打断与追问**：候选人先讲宏大趋势（“百模大战 / 数字员工”）时，面试官当场打断指出“大方向对但太表面，没做过从 0 到 1”，转而逼问真实业务痛点与客户需求提炼（“你是传话筒还是能牵着客户走？”）；
+   - **真实边界试探与坦诚顾虑**：面试官会直接摊开岗位硬要求（如软硬件结合、客户路演、商业化指标）和明确顾虑（经验年限不足、缺 0→1 闭环），候选人也会真实承认短板（“硬件不熟”），最终呈现灰度评估而非非黑即白。
+2. **结构化 AI PM 深度追问剧本**（来源：[PrepLabsAI/InterviewMentor AI PM SKILL.md](https://github.com/PrepLabsAI/InterviewMentor/blob/main/agents/ai-pm/ai-product-strategy-interviewer/SKILL.md)）：
+   - 典型 50 分钟 4 段节奏：Product Sense（10m，为什么不用规则引擎？）→ Metrics（15m，业务指标 vs AI 质量指标、A/B 测试陷阱）→ Risk & Trade-offs（15m，15% 幻觉率但 CEO 催上线 / 单次推理成本 $0.03 月烧 $500K）→ Roadmap（10m，MVP→V2→V3、数据飞轮与 Eval 基建投入时机）；
+   - 4 维 × 3 档行为锚定标尺（`Product Thinking` / `AI Literacy` / `Risk Management` / `Metrics Design` × `Novice / Intermediate / Expert`）；
+   - 真实跑偏拉回：候选人空谈 3 分钟或一头扎进 Transformer 数学细节时，面试官会礼貌打断拉回产品权衡。
+3. **转写文本生成硬规矩（PR-3 必须满足）**：
+   - 每段面试转写必须包含 **多轮问答 + 至少 2 次尖锐追问/打断 + 口语停顿/自我修正**（参照 AliMeeting/WenetSpeech 口语质感），严禁写成一问一答背书体或 1 句话总结；
+   - 至少 1 份转写包含**说话人串台或未核验标记**（CASE-09），用来真测 P4 核验闸门。
+
+### 5.2 真实面评与 Debrief 长什么样（参照实读原件）
+参照 [Show Your Work To Hire Better（Alex Turek）](https://alexturek.com/2024-06-17-Show-your-work-to-hire-better/)、[How to Write Great Interview Feedback（Josh Sassoon）](https://joshsassoon.medium.com/how-to-write-interview-feedback-28d49be8f975)、[Amazon Hiring Principles Guide](https://www.scribd.com/document/849039832/MGHD-1-20-09-Hand-out) 与 [Structured Interview Framework（BARS）](https://rentarecruiter.com/how-to-build-structured-interview-framework/)：
+1. **真实面评的固定结构**：
+   - 明确倾向（`STRONG_HIRE / HIRE / LEAN_NO / NO_HIRE`）；
+   - **Top Reason to Hire**：一句话能力点 + 面试现场具体行为/原话事实；
+   - **Top Reason Not to Hire**：一句话风险/缺口 + 现场具体暴露点；
+   - **分维度行为事实（BARS）**：按岗标维度逐项写可观察事实（`+` 正向信号 / `-` 负向信号），**严禁只写“太初级”“逻辑一般”这类空洞标签**。
+2. **真实多轮分歧与 Debrief 规律**：
+   - 招聘拍板**绝不做简单算术平均分**：常见真实场景是“一面业务直觉强给 HIRE，二面深挖幻觉治理与成本测算答不上来给 NO_HIRE”（对应 **CASE-07**），或“二面其中一位面试官会后没交面评，只留草稿”（对应 **CASE-08**）；
+   - 我们的 Agent 在 P5 汇总时必须**原样保留双方具体事实与矛盾点、点名缺席面评且不折算 0 分、绝不替人拍板**。
