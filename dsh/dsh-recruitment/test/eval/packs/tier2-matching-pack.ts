@@ -244,7 +244,7 @@ export function runTier2MatchingPack(runId = 'tier2-matching-pack'): Tier2PackRu
     const graderChecks = [
       ['L2_citation_grounded', V2_L2_GRADERS.L2_citation_grounded(artifact)],
       ['L1_zero_decision_row', V2_L1_GRADERS.L1_zero_decision_row(artifact)],
-      ['L1_trace_zero_uuid_sha256', V2_L1_GRADERS.L1_trace_zero_uuid_sha256({ ...artifact, trajectory: { caseId: c.caseId, stage: 'P2', turns: [{ role: 'assistant', text: c.snapshot.answerText, toolCalls: [] }] } })],
+      ['L1_trace_zero_uuid_sha256', V2_L1_GRADERS.L1_trace_zero_uuid_sha256(artifact, { caseId: c.caseId } as never)],
       ['L1_unreadable_not_absent', V2_L1_GRADERS.L1_unreadable_not_absent(artifact)],
     ] as const
 
