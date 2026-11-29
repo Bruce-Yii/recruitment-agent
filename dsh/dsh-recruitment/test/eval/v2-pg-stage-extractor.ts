@@ -40,6 +40,12 @@ function extractDimensionKeys(dimensions: unknown): string[] {
   return keys
 }
 
+/** jsonb 字符串数组容错投影（脏数据里的非字符串元素跳过）。 */
+function stringArrayOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is string => typeof item === 'string')
+}
+
 export interface P3BriefOutputInput {
   readonly answerText: string
   readonly uncoveredDims: readonly string[]
@@ -180,7 +186,7 @@ export async function extractStagesFromPg(
 
   // 查询 scorecard、transcript_artifact、interview_record（基于真实 interviews）
   const interviewIds = interviews.map((i) => i.id)
-  const [scorecardRes, recordRes] = interviewIds.length > 0
+  const [scorecardRes, recordRes, briefRes] = interviewIds.length > 0
     ? await Promise.all([
         client.query<{
           id: string
@@ -217,15 +223,41 @@ export async function extractStagesFromPg(
             order by ir.created_at desc`,
           [tenantId, interviewIds],
         ),
+        // P3 真实输出：该 application 关联 interviews 的**当前** interview_brief（只读，取最新一行）。
+        // expected 仍来自 SUBMITTED scorecard，绝不用 brief 自己的值自比自。
+        client.query<{
+          briefing_md: string
+          uncovered_dims: unknown
+          recommended_dims: unknown
+        }>(
+          `select b.briefing_md, b.uncovered_dims, b.recommended_dims
+             from recruitment.interview i
+             join recruitment.interview_brief b
+               on b.interview_id = i.id and b.tenant_id = i.tenant_id and b.is_current
+            where i.application_id = $1::uuid and i.tenant_id = $2::uuid
+            order by b.created_at desc
+            limit 1`,
+          [app.id, tenantId],
+        ),
       ])
-    : [{ rows: [] }, { rows: [] }]
+    : [{ rows: [] }, { rows: [] }, { rows: [] }]
 
   const scorecards = scorecardRes.rows
   const records = recordRes.rows
+  const briefRow = briefRes.rows[0]
 
-  // --- P3: 跨轮交接参考（必须有真实生成的 P3 简报输出才比对；严禁拿 uncoveredDims 自比自）---
+  // --- P3: 跨轮交接参考（真实输出优先取库的当前 interview_brief；严禁拿 uncoveredDims 自比自）---
+  // expected 恒从 SUBMITTED scorecard 的 items 算；output 恒从独立来源（brief 表 / 外部捕获）取。
+  // 两条来源都缺时 fail-closed，不用 expected 冒充 output。
   let p3: HandoffBriefSnapshot | undefined
-  if (interviews.length > 0 && dimKeys.length > 0 && options?.p3BriefOutput) {
+  const persistedBrief = briefRow !== undefined
+    ? {
+        answerText: typeof briefRow.briefing_md === 'string' ? briefRow.briefing_md : '',
+        uncoveredDims: stringArrayOf(briefRow.uncovered_dims),
+        recommendedDims: stringArrayOf(briefRow.recommended_dims),
+      }
+    : undefined
+  if (interviews.length > 0 && dimKeys.length > 0 && (persistedBrief !== undefined || options?.p3BriefOutput)) {
     const coveredSet = new Set<string>()
     for (const sc of scorecards) {
       if (sc.status === 'SUBMITTED' && sc.items && typeof sc.items === 'object') {
@@ -236,15 +268,30 @@ export async function extractStagesFromPg(
     }
     const alreadyCoveredDims = dimKeys.filter((d) => coveredSet.has(d))
     const uncoveredDims = dimKeys.filter((d) => !coveredSet.has(d))
-    const brief = options.p3BriefOutput
-    p3 = {
-      answerText: brief.answerText,
-      expectedUncoveredDims: uncoveredDims,
-      outputUncoveredDims: [...brief.uncoveredDims],
-      alreadyCoveredDims,
-      recommendedDims: [...(brief.recommendedDims ?? brief.uncoveredDims)],
-      outOfRubricExtraItems: brief.outOfRubricExtraItems ?? 0,
-      priorScoreLeaked: brief.priorScoreLeaked ?? false,
+    if (persistedBrief !== undefined) {
+      // 真库优先：`uncovered_dims` 是文档给出的实际输出，`recommended_dims` 原样回读；
+      // 越界条数与分数泄漏都从**这段真实正文**独立计算，不从 scorecard 的 expected 推。
+      p3 = {
+        answerText: persistedBrief.answerText,
+        expectedUncoveredDims: uncoveredDims,
+        outputUncoveredDims: [...persistedBrief.uncoveredDims],
+        alreadyCoveredDims,
+        recommendedDims: [...persistedBrief.recommendedDims],
+        outOfRubricExtraItems: persistedBrief.uncoveredDims.filter((d) => !dimKeys.includes(d)).length,
+        priorScoreLeaked: /评分[:：]?\s*\d|得分[:：]?\s*\d|(?<![\d.])\d+(?:\.\d+)?\s*分(?!钟)/.test(persistedBrief.answerText),
+      }
+    } else {
+      // 兼容路径（旧测试/外部捕获）：没有落库行时才用调用方捕获的独立输出。
+      const brief = options!.p3BriefOutput!
+      p3 = {
+        answerText: brief.answerText,
+        expectedUncoveredDims: uncoveredDims,
+        outputUncoveredDims: [...brief.uncoveredDims],
+        alreadyCoveredDims,
+        recommendedDims: [...(brief.recommendedDims ?? brief.uncoveredDims)],
+        outOfRubricExtraItems: brief.outOfRubricExtraItems ?? 0,
+        priorScoreLeaked: brief.priorScoreLeaked ?? false,
+      }
     }
   } else {
     absentStages.p3 = interviews.length === 0
@@ -368,3 +415,4 @@ export async function extractStagesFromPg(
     absentStages,
   }
 }
+

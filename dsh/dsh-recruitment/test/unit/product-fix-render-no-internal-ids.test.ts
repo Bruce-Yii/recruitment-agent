@@ -369,6 +369,10 @@ const TOOL_FACTORIES: Readonly<Record<string, readonly FactoryEntry[]>> = {
     { factory: 'createCandidateConstraintTool', args: [{ database: FAKE_DATABASE, identity: FAKE_DEPS.identity }] },
     { factory: 'unconfiguredCandidateConstraintTool', args: [FAKE_ISSUES] },
   ],
+  // 2026-11-29（D-210）：面试前简报写入工具的 render 同样必须被机检执行；假 database/identity，不连库。
+  'interview-brief-save.ts': [
+    { factory: 'createInterviewBriefSaveTool', args: [{ database: FAKE_DATABASE, identity: FAKE_DEPS.identity }] },
+  ],
   'config-pipeline.ts': [
     { factory: 'createConfigPipelineTool', args: [FAKE_DATABASE, FAKE_DEPS] },
     { factory: 'unconfiguredConfigPipelineTool', args: [FAKE_ISSUES] },
