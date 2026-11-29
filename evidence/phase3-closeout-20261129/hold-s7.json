@@ -1,0 +1,44 @@
+{
+  "url": "http://127.0.0.1:49349/recruitment/app?token=2yZ3L3pl5t7yyqar0K-HyDbQEznimV2EuJHjRru50hU#/application/53b319b3-0205-4377-8921-5d1ae07144bf",
+  "has": [
+    {
+      "k": "HOLD",
+      "hit": true
+    },
+    {
+      "k": "继续推进",
+      "hit": false
+    },
+    {
+      "k": "重新决策",
+      "hit": false
+    },
+    {
+      "k": "纠偏",
+      "hit": true
+    },
+    {
+      "k": "撤回",
+      "hit": false
+    },
+    {
+      "k": "等待确认",
+      "hit": false
+    },
+    {
+      "k": "待确认",
+      "hit": true
+    }
+  ],
+  "holdTestids": [
+    "canvas-action-screening-evaluate",
+    "canvas-criterion-override-work_exists",
+    "canvas-criterion-override-edu_exists",
+    "canvas-criterion-override-team_lead",
+    "canvas-decision-trace",
+    "canvas-decision-trace-toggle",
+    "canvas-action-screening",
+    "canvas-action-decision"
+  ],
+  "canvasText": "招聘负责人\nHR\n退出\n← 返回\n/\n后端工程师（演示）\n/\n初筛评估\n/\n待确认候选人-c432f2de\n‹\n1 / 2\n›\n来源\nLIVE\n触发\nMANUAL\n连接\nCONNECTED\n待确认候选人-c432f2de\n后端工程师（演示）（DEMO-BE-001）· 档案号 53b319b3 · 标准 V2\n☆\n初筛评估\n推进中\n·\n复制决策纪要\n当前状态与提炼\n当前初筛结论是「需再确认（HOLD）」，流程停在 S7：点「初筛结论」重新记录即可继续（会覆盖当前结论，需要确认原话）；也可以先对某条标准「纠偏」再重新评估。 · 初筛结论：按初筛建议记录：需要人工判断（依据 SCREENING_EVALUATION）。 · 准备面试：面试已排期或即将排期，需要准备\n岗位标准对照 · V2（点击联动原文）\n重新评估\n01简历中存在可分割的工作经历条目硬性 · 权重 50%\n待核实\n纠偏\n02简历中存在可分割的教育经历条目硬性 · 权重 25%\n待核实\n纠偏\n03有带团队经验加分 · 权重 25%\n待核实\n纠偏\n逐轮面试进展（不求平均分）\n1\n第 1 轮面试\n已排期\n第 1 轮面试12-09 10:00\n本场面试没有绑定可用的轮次模板，无法声称本轮重点；已如实降级到岗位 Rubric 底座（JOB_BASE） · 面评 2/2 · 已同步转录\n已排期\n简历原文\n飞书妙记\n原件预览\n上传简历\n导入转写\n简历原文摘录（可点击标准联动定位）\n01\n工作经历\n第 1 页\n工作范围 / WORK\n02\n工作经历\n第 1 页\n地点不限，全职，研发工程师(Ruby/Rails)，互联网产品/项目管理，随时可上岗\n03\n工作经历\n第 1 页\n工作经历 / EXPERIENCE\n04\n工作经历\n第 1 页\n© Byronlee 第1页\n05\n教育背景\n第 1 页\n李江华 ︳男 ︳23 岁 ︳本科 ︳党员 ︳3 年工作经验 ︳英语专业四级 ︳成都 ︳身高：182cm\n06\n教育背景\n第 1 页\n软件工程 · 信息科学与技术 · 成都大学 ︳户口：四川 · 巴中 ︳现居：四川 · 成都\n07\n教育背景\n第 7 页\n长们的精髓积累的遗传，方便继续造福学弟学妹，交流论坛讨论主要为学校文化建设，学科，专业，社团，资料等的信息共享，优秀\n08\n教育背景\n第 8 页\n (2011.12-2013.08) PHP [维护成都大学纪委办公室网站；](<http://jwbgs.cdu.edu.cn/>)\n09\n教育背景\n第 9 页\nE. 喜欢技术，但不沉溺于技术,喜欢交朋友，喜欢旅游，喜欢交流(大三上学期应学院要求，给大一大二的学弟学妹们做过培训讲座）\n初筛依据\n岗位考核标准\n依据已锁定的岗位标准 V2 执行对照\n操作人权限校验\n由 演示-HR 专员 确认并记录\n简历初筛评估\n已完成简历初筛评估\n评"
+}
