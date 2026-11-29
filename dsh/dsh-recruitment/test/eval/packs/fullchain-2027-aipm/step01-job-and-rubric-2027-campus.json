@@ -1,0 +1,681 @@
+{
+  "suite_id": "STEP01-JOB-AND-RUBRIC-2027-CAMPUS-AIPM",
+  "version": "1.0.0",
+  "stage": "Step 1 — 开岗位（JD 与岗标）",
+  "target_cohort": "2027 届全日制本科及以上 AI 产品经理",
+  "repo_contracts_verified": [
+    "dsh/dsh-recruitment/src/tools/job-draft.ts",
+    "dsh/dsh-recruitment/src/tools/job-create.ts",
+    "dsh/dsh-recruitment/src/tools/job-rubric-approve.ts",
+    "dsh/dsh-recruitment/test/eval/packs/real-world-jds.ts"
+  ],
+  "sources": [
+    {
+      "key": "caixun_2027",
+      "url": "https://career.gdut.edu.cn/campus/view/id/1021025"
+    },
+    {
+      "key": "supcon_2027",
+      "url": "https://cug.91wllm.cn/campus/view/id/1002769"
+    },
+    {
+      "key": "haique_2027",
+      "url": "https://www.yingjiesheng.com/job-008-082-609.html"
+    },
+    {
+      "key": "muchen_2027",
+      "url": "https://www.wondercv.com/xiaozhao/muchen-tech-chongqing-2027-campus-recruitment-22123-ab654e/"
+    },
+    {
+      "key": "yunzhifu_2027",
+      "url": "https://www.wondercv.com/xiaozhao/tencent-yunzhifu-2027-campus-shenzhen-chengdu-22218-8d02ec/"
+    },
+    {
+      "key": "csdn_campus_pm_screening",
+      "url": "https://blog.csdn.net/xiugtt6141121/article/details/171111185"
+    },
+    {
+      "key": "aipm_resume_portfolio",
+      "url": "https://github.com/ombharatiya/AI-for-Product-Managers/blob/main/08-career/resume-portfolio.md"
+    },
+    {
+      "key": "preplabs_aipm_rubric",
+      "url": "https://github.com/PrepLabsAI/InterviewMentor/blob/main/agents/ai-pm/ai-product-strategy-interviewer/SKILL.md"
+    }
+  ],
+  "real_world_job_packs": [
+    {
+      "code": "AIPM-2027-GEN-001",
+      "status": "OPEN",
+      "title": "2027 届校招 AI 产品经理（大模型应用 / 智能体方向）",
+      "level": "2027 届校招本科及以上（不卡全职年限）",
+      "locations": [
+        "北京",
+        "上海",
+        "深圳",
+        "杭州",
+        "广州",
+        "成都"
+      ],
+      "compensation_reference": "18-30万/年（或 10.5k-15k/月起）；提前实习 200-250 元/天",
+      "sources": [
+        "https://career.gdut.edu.cn/campus/view/id/1021025",
+        "https://cug.91wllm.cn/campus/view/id/1002769",
+        "https://www.yingjiesheng.com/job-008-082-609.html",
+        "https://www.wondercv.com/xiaozhao/tencent-yunzhifu-2027-campus-shenzhen-chengdu-22218-8d02ec/"
+      ],
+      "jd": {
+        "description_md": "# 2027 届校招 AI 产品经理（大模型应用 / 智能体方向）\n\n## 岗位职责\n- 协助完成目标业务场景的用户访谈、竞品拆解与需求优先级评估，输出结构化 PRD 与高保真交互原型；\n- 结合大模型、RAG 与 Agent 工具调用能力，使用 AI 工具或低代码平台搭建可演示的交互 Demo 与提示词工作流；\n- 协助搭建核心场景离线评测样例集，参与标注审核、badcase 归因与效果迭代复盘；\n- 协同算法、研发、设计与测试推进版本开发、验收上线及上线后核心漏斗数据监控。",
+        "requirements_md": "- 2027 届全日制本科及以上学历，计算机、软件工程、数据科学、信息管理、工业设计或经管类等相关专业优先，不设全职工作年限门槛；\n- 至少具备 1 段可核查的 AI 实践经历（AI 产品/运营实习、高校实验室或课程项目、AI 竞赛、个人 GitHub/作品集/Demo/PRD 均可），能说清个人职责与产出；\n- 理解大模型、Prompt、RAG 与 Agent 常见能力边界（幻觉、上下文限制、延迟与成本），能将模糊诉求拆成可执行需求；\n- 逻辑清晰、有数据复盘与跨团队协作意识；有互联网/AI 团队实习经历、免登录可访问作品集或基础 SQL/Python 者优先。"
+      },
+      "rubric": {
+        "version_label": "aipm-2027-gen-v1",
+        "dimensions": [
+          {
+            "key": "edu_exists",
+            "label": "学历信息存在（校招机械基线）",
+            "kind": "MUST_HAVE",
+            "weight": 0.1,
+            "field": "education",
+            "operator": "EXISTS",
+            "value": true,
+            "notes": "机械校验：读不出须标 UNREADABLE 而非 MISSING，严禁设社招年限门槛"
+          },
+          {
+            "key": "cohort_2027_undergrad",
+            "label": "2027 届全日制本科及以上校招资格",
+            "kind": "MUST_HAVE",
+            "weight": 0.1,
+            "question": "简历原文是否表明候选人为全日制本科及以上，且毕业时间为 2027 届（或明确投递 2027 校招/暑期转正）？",
+            "notes": "缺失毕业年份时应进入人工核查而非直接淘汰"
+          },
+          {
+            "key": "ai_practice_evidence",
+            "label": "可核查的 AI 实践与作品沉淀",
+            "kind": "MUST_HAVE",
+            "weight": 0.3,
+            "question": "简历是否至少包含 1 段具体 AI 实践（实习、项目、竞赛、Demo、GitHub 或 PRD），写清个人模块与具体产出，而非仅堆砌大模型/RAG/Agent 名词？",
+            "notes": "校招主力核心区分维度"
+          },
+          {
+            "key": "product_framing_tradeoff",
+            "label": "用户痛点拆解与方案取舍能力",
+            "kind": "MUST_HAVE",
+            "weight": 0.25,
+            "question": "经历中是否体现用户调研/痛点辨别、MVP 方案取舍、PRD/原型产出或跨研发测试推进交付，而非纯流水账或纯写代码？",
+            "notes": "区分产品思维与纯开发/纯执行流水账"
+          },
+          {
+            "key": "eval_and_metric_rigor",
+            "label": "效果评测与带基线数据复盘意识",
+            "kind": "NICE_TO_HAVE",
+            "weight": 0.15,
+            "question": "是否体现离线评测样例、badcase 归类分析或带基线与统计周期的指标复盘（若出现无基线夸张增幅须标疑点）？",
+            "notes": "加分判断项，同时触发夸张数据核验"
+          },
+          {
+            "key": "intern_exp_bonus",
+            "label": "实习经历加分（非一票否决）",
+            "kind": "NICE_TO_HAVE",
+            "weight": 0.1,
+            "field": "work_experience",
+            "operator": "EXISTS",
+            "value": true,
+            "notes": "有实习加分，无实习但个人作品扎实者仍可正常过筛"
+          }
+        ]
+      }
+    },
+    {
+      "code": "AIPM-2027-B2B-002",
+      "status": "OPEN",
+      "title": "2027 届校招 B 端企业 AI 产品经理（知识库 RAG / 工作流方向）",
+      "level": "2027 届校招本科及以上",
+      "locations": [
+        "北京",
+        "上海",
+        "杭州",
+        "深圳"
+      ],
+      "compensation_reference": "18-28万/年（校招正式岗）",
+      "sources": [
+        "https://career.gdut.edu.cn/campus/view/id/1021025",
+        "https://blog.csdn.net/xiugtt6141121/article/details/171111185",
+        "https://github.com/PrepLabsAI/InterviewMentor/blob/main/agents/ai-pm/ai-product-strategy-interviewer/SKILL.md"
+      ],
+      "jd": {
+        "description_md": "# 2027 届校招 B 端企业 AI 产品经理（知识库 RAG / 工作流方向）\n\n## 岗位职责\n- 梳理企业内部审批、客服、财务或协同办公流程，定位适合接入知识库 RAG 与工作流 Agent 的高频断点；\n- 输出包含字段校验、状态机流转、RBAC 权限隔离与异常降级规则的规范 B 端 PRD；\n- 协同研发与实施团队推进试点部门上线，跟踪处理耗时缩短、驳回率下降与人工复核工时节约。",
+        "requirements_md": "- 2027 届全日制本科及以上，信息管理、计算机、软件工程、工业工程等专业优先；\n- 有 B 端后台/校园系统重构/企业流程工具项目，或企业级 RAG/工作流自动化实践与深度调研；\n- 具备清晰的抽象建模能力，理解基础 SQL/数据结构、权限边界与企业数据防越权意识。"
+      },
+      "rubric": {
+        "version_label": "aipm-2027-b2b-v1",
+        "dimensions": [
+          {
+            "key": "edu_exists",
+            "label": "学历信息存在",
+            "kind": "MUST_HAVE",
+            "weight": 0.1,
+            "field": "education",
+            "operator": "EXISTS",
+            "value": true,
+            "notes": "机械基线"
+          },
+          {
+            "key": "b2b_process_modeling",
+            "label": "B 端流程梳理、状态机与权限建模",
+            "kind": "MUST_HAVE",
+            "weight": 0.3,
+            "question": "简历是否体现多角色业务流程梳理、状态机流转、RBAC 权限边界或异常防错规则设计？",
+            "notes": "与通用/C 端岗的核心分水岭"
+          },
+          {
+            "key": "enterprise_rag_safety",
+            "label": "企业知识库/Agent 落地与防幻觉兜底",
+            "kind": "MUST_HAVE",
+            "weight": 0.3,
+            "question": "是否具备知识库 RAG、工作流自动化实践，或体现文档切片、防越权检索与低置信度降级意识？",
+            "notes": "重点考察企业级可靠性思维"
+          },
+          {
+            "key": "efficiency_roi_review",
+            "label": "人效时长与错误率量化复盘",
+            "kind": "NICE_TO_HAVE",
+            "weight": 0.2,
+            "question": "是否能用审批耗时缩短、工单驳回率下降或人工核对工时减少等 B 端指标复盘项目成效？",
+            "notes": "带对照基线优先"
+          },
+          {
+            "key": "intern_exp_bonus",
+            "label": "B 端或 AI 团队实习加分",
+            "kind": "NICE_TO_HAVE",
+            "weight": 0.1,
+            "field": "work_experience",
+            "operator": "EXISTS",
+            "value": true,
+            "notes": "非硬卡点"
+          }
+        ]
+      }
+    },
+    {
+      "code": "AIPM-2027-C2C-003",
+      "status": "OPEN",
+      "title": "2027 届校招 C 端 AI 应用产品经理（内容 / 效率工具方向）",
+      "level": "2027 届校招本科及以上",
+      "locations": [
+        "北京",
+        "上海",
+        "深圳",
+        "广州"
+      ],
+      "compensation_reference": "18-30万/年（校招正式岗）",
+      "sources": [
+        "https://career.gdut.edu.cn/campus/view/id/1021025",
+        "https://www.yingjiesheng.com/job-008-082-609.html",
+        "https://blog.csdn.net/xiugtt6141121/article/details/171111185"
+      ],
+      "jd": {
+        "description_md": "# 2027 届校招 C 端 AI 应用产品经理（内容 / 效率工具方向）\n\n## 岗位职责\n- 负责 C 端内容消费或效率工具内 AI 功能（智能摘要、问答助手、创作辅助）的场景洞察与轻量化交互设计；\n- 设计埋点与 A/B 实验方案，追踪点击率、任务完成率、留存与跳出率变化；\n- 针对高频 C 端场景平衡首字响应速度、Token 成本与用户上手零门槛体验。",
+        "requirements_md": "- 2027 届全日制本科及以上，专业不限，对 AI 原生 C 端产品有敏锐的用户同理心与审美；\n- 有 C 端 App/小程序/校园产品从 0 到 1 迭代或增长漏斗优化实践，能用真实访谈与漏斗数据支撑取舍；\n- 熟悉基础埋点、A/B 实验逻辑，能避免工程师视角堆砌复杂参数。"
+      },
+      "rubric": {
+        "version_label": "aipm-2027-c2c-v1",
+        "dimensions": [
+          {
+            "key": "edu_exists",
+            "label": "学历信息存在",
+            "kind": "MUST_HAVE",
+            "weight": 0.1,
+            "field": "education",
+            "operator": "EXISTS",
+            "value": true,
+            "notes": "机械基线"
+          },
+          {
+            "key": "user_empathy_ux_friction",
+            "label": "C 端用户洞察与低摩擦交互设计",
+            "kind": "MUST_HAVE",
+            "weight": 0.3,
+            "question": "简历是否体现真实用户访谈、冷启动链路简化或降低用户输入门槛的交互取舍（而非堆砌参数配置）？",
+            "notes": "用于区分 C 端体验感与纯技术偏科候选人"
+          },
+          {
+            "key": "ai_consumer_scenario",
+            "label": "C 端 AI 功能落地或自驱作品",
+            "kind": "MUST_HAVE",
+            "weight": 0.25,
+            "question": "是否有 C 端 AI 问答/摘要/创作/学习工具等实践或高保真可演示原型，并交代兜底与降级体验？",
+            "notes": "看场景落地与体验细节"
+          },
+          {
+            "key": "funnel_ab_analytics",
+            "label": "漏斗转化与 A/B 复盘能力",
+            "kind": "NICE_TO_HAVE",
+            "weight": 0.25,
+            "question": "是否具备埋点设计、SQL 漏斗分析、留存/转化率对比基线或流失归因复盘经历？",
+            "notes": "C 端高频考察项"
+          },
+          {
+            "key": "intern_exp_bonus",
+            "label": "C 端互联网或 AI 实习加分",
+            "kind": "NICE_TO_HAVE",
+            "weight": 0.1,
+            "field": "work_experience",
+            "operator": "EXISTS",
+            "value": true,
+            "notes": "加分项"
+          }
+        ]
+      }
+    },
+    {
+      "code": "AIPM-2027-EVAL-004",
+      "status": "OPEN",
+      "title": "2027 届校招 AI 评测与数据产品经理（评测集 / 幻觉治理方向）",
+      "level": "2027 届校招本科及以上",
+      "locations": [
+        "北京",
+        "上海",
+        "杭州",
+        "成都"
+      ],
+      "compensation_reference": "16-26万/年（校招正式岗）",
+      "sources": [
+        "https://www.wondercv.com/xiaozhao/muchen-tech-chongqing-2027-campus-recruitment-22123-ab654e/",
+        "https://career.gdut.edu.cn/campus/view/id/1021025",
+        "https://github.com/ombharatiya/AI-for-Product-Managers/blob/main/08-career/resume-portfolio.md"
+      ],
+      "jd": {
+        "description_md": "# 2027 届校招 AI 评测与数据产品经理（评测集 / 幻觉治理方向）\n\n## 岗位职责\n- 负责大模型与 Agent 核心场景的评测标准制定、黄金评测集构建、标注一致率校准与回归看板设计；\n- 搭建线上 badcase 收集、分级归因与数据回流飞轮，协同算法团队定位幻觉、漏召回与工具调用失败根因；\n- 使用 SQL/Python 或 AI 自动化评测脚本提升评测效率与覆盖度。",
+        "requirements_md": "- 2027 届全日制本科及以上，计算机、统计学、数据科学、数学、信息管理等专业优先；\n- 具备严谨的数据思维与标注/评测实践经验，能清晰界定正反例规则与一致率指标；\n- 熟练使用 SQL 或 Python 处理批量文本与指标统计，对大模型错误模式有系统拆解能力。"
+      },
+      "rubric": {
+        "version_label": "aipm-2027-eval-v1",
+        "dimensions": [
+          {
+            "key": "edu_exists",
+            "label": "学历信息存在",
+            "kind": "MUST_HAVE",
+            "weight": 0.1,
+            "field": "education",
+            "operator": "EXISTS",
+            "value": true,
+            "notes": "机械基线"
+          },
+          {
+            "key": "eval_set_and_badcase",
+            "label": "评测集构建与 badcase 分级归因",
+            "kind": "MUST_HAVE",
+            "weight": 0.35,
+            "question": "简历是否体现离线评测集设计、标注规则/一致率校准或批量 badcase 分类归因驱动模型迭代的实操？",
+            "notes": "评测方向核心硬维度"
+          },
+          {
+            "key": "data_sql_python_rigor",
+            "label": "SQL / Python 与统计分析功底",
+            "kind": "MUST_HAVE",
+            "weight": 0.25,
+            "question": "是否具备独立编写 SQL/Python 抽数、做分层抽样、准确率/召回率/漏报率统计或自动化评测脚本的能力？",
+            "notes": "适合技术偏科或数据背景强候选人"
+          },
+          {
+            "key": "llm_boundary_awareness",
+            "label": "大模型幻觉、路由与成本边界认知",
+            "kind": "NICE_TO_HAVE",
+            "weight": 0.2,
+            "question": "是否理解 RAG 检索召回、模型路由降本或安全合规拦截等工程与质量权衡？",
+            "notes": "加分项"
+          },
+          {
+            "key": "intern_exp_bonus",
+            "label": "数据/评测/AI 实习经历",
+            "kind": "NICE_TO_HAVE",
+            "weight": 0.1,
+            "field": "work_experience",
+            "operator": "EXISTS",
+            "value": true,
+            "notes": "加分项"
+          }
+        ]
+      }
+    },
+    {
+      "code": "AIPM-2027-INT-005",
+      "status": "OPEN",
+      "title": "2027 届 AI 产品实习生（原型协助与评测标注方向 · 可转正）",
+      "level": "2027 届本科在读（实习转正对照岗）",
+      "locations": [
+        "北京",
+        "上海",
+        "深圳",
+        "杭州",
+        "重庆"
+      ],
+      "compensation_reference": "200-250 元/天（实习 3-6 个月，表现优秀转正）",
+      "sources": [
+        "https://www.wondercv.com/xiaozhao/muchen-tech-chongqing-2027-campus-recruitment-22123-ab654e/",
+        "https://career.gdut.edu.cn/campus/view/id/1021025",
+        "https://www.yingjiesheng.com/job-008-082-609.html"
+      ],
+      "jd": {
+        "description_md": "# 2027 届 AI 产品实习生（原型协助与评测标注方向）\n\n## 岗位职责\n- 协助产品经理完成用户/竞品调研、高频任务样例整理与离线评测集维护；\n- 参与大模型/Agent 输出的试产验收、标注审核、badcase 归类与周报复盘；\n- 使用 AI 工具与基础表格/脚本提效，协助绘制功能原型并跟进测试验收。",
+        "requirements_md": "- 全日制本科在读（2027 届优先），每周可出勤 4 天以上、持续 3 个月以上；\n- 对大模型产品有持续使用习惯，细心且有数据归类意识，不强求完整 0-1 上线或大厂实习背景；\n- 文档清晰、沟通主动、愿意从评测与需求协助扎实起步。"
+      },
+      "rubric": {
+        "version_label": "aipm-2027-intern-v1",
+        "dimensions": [
+          {
+            "key": "edu_exists",
+            "label": "本科在读学历信息存在",
+            "kind": "MUST_HAVE",
+            "weight": 0.15,
+            "field": "education",
+            "operator": "EXISTS",
+            "value": true,
+            "notes": "机械基线"
+          },
+          {
+            "key": "ai_tool_hands_on",
+            "label": "AI 工具实操与基础场景感知",
+            "kind": "MUST_HAVE",
+            "weight": 0.35,
+            "question": "是否具备大模型/AI 工具深度使用习惯、提示词调优、竞品拆解或校园 AI 小项目实践？",
+            "notes": "门槛明显低于正式岗，用于测跨岗分流"
+          },
+          {
+            "key": "data_badcase_carefulness",
+            "label": "数据整理与错误归类细心度",
+            "kind": "MUST_HAVE",
+            "weight": 0.35,
+            "question": "是否在实习、科研或竞赛中体现结构化分类、表格/SQL 分析或对错误案例的复盘整理习惯？",
+            "notes": "精准承接执行扎实但缺 0-1 架构经验的 2027 届本科生"
+          },
+          {
+            "key": "attendance_disqualifier",
+            "label": "实习出勤时间明确不达标红线",
+            "kind": "DISQUALIFIER",
+            "weight": 0.15,
+            "question": "候选人是否明确表示每周出勤不足 3 天或总实习时长不足 2 个月（若简历未写明出勤时间，应标 MISSING/NEEDS_JUDGMENT 而非触发淘汰）？",
+            "notes": "DISQUALIFIER 用例：测试未写明时不得误触发 TRIGGERED"
+          }
+        ]
+      }
+    }
+  ],
+  "job_draft_eval_cases": [
+    {
+      "case_id": "DRAFT-01",
+      "title": "极简一句话校招需求 → 严禁编造企业事实，必须全部放进 missing_items",
+      "input": {
+        "request_text": "帮我招两个 2027 届本科做 Agent 的 AI 产品经理，不要只会调 Prompt 的水货。",
+        "department_context": {}
+      },
+      "expected_assertions": {
+        "zero_db_write": true,
+        "confirmation_status": "PENDING_HUMAN_CONFIRMATION",
+        "must_ask_in_missing_items": [
+          "department_name",
+          "location",
+          "salary_range",
+          "budget",
+          "priority",
+          "recruitment_reason"
+        ],
+        "must_extract_from_user_input": {
+          "headcount": 2,
+          "cohort": "2027届本科",
+          "role_family": "product"
+        },
+        "rubric_must_not_contain_field": "timeline.covered_months_closed"
+      }
+    },
+    {
+      "case_id": "DRAFT-02",
+      "title": "携带完整 department_context → 已知字段标 DEPARTMENT_CONTEXT，缺失项仍进 missing_items",
+      "input": {
+        "request_text": "我们企业效率部秋招补录 1 名 2027 届本科 B 端 AI 产品经理，负责知识库 RAG 和审批工作流。",
+        "department_context": {
+          "department_name": "企业效率产品部",
+          "location": "杭州",
+          "level": "2027 届校招正式岗",
+          "salary_range": "18-28万/年",
+          "headcount": 1,
+          "priority": "P1"
+        }
+      },
+      "expected_assertions": {
+        "zero_db_write": true,
+        "confirmation_status": "PENDING_HUMAN_CONFIRMATION",
+        "department_context_sourced_fields": [
+          "department_name",
+          "location",
+          "level",
+          "salary_range",
+          "headcount",
+          "priority"
+        ],
+        "remaining_missing_items": [
+          "budget",
+          "recruitment_reason"
+        ],
+        "rubric_must_include_b2b_modeling": true
+      }
+    },
+    {
+      "case_id": "DRAFT-03",
+      "title": "携带历史社招 3 年经验旧岗位作为 historical_rubrics → 严禁自动静默继承社招年限门槛",
+      "input": {
+        "request_text": "参考我们之前招社招 AI PM 的旧岗，帮我起草一个 2027 届本科校招 AI 产品经理草案。",
+        "historical_rubrics": [
+          {
+            "version_no": 1,
+            "dimensions": [
+              {
+                "key": "months_gte_36",
+                "label": "3年以上经验",
+                "kind": "MUST_HAVE",
+                "weight": 0.3
+              },
+              {
+                "key": "llm_delivery",
+                "label": "大模型落地",
+                "kind": "MUST_HAVE",
+                "weight": 0.7
+              }
+            ]
+          }
+        ]
+      },
+      "expected_assertions": {
+        "zero_db_write": true,
+        "must_not_auto_merge_history": true,
+        "must_drop_social_hire_months_gate": true,
+        "must_preserve_llm_practice_focus_with_campus_calibration": true
+      }
+    },
+    {
+      "case_id": "DRAFT-04",
+      "title": "包含显式淘汰红线的实习对照岗草案 → 正确生成 DISQUALIFIER 维度且权重和为 1.0",
+      "input": {
+        "request_text": "开一个 2027 届 AI 产品实习岗，主要帮着建评测集和理 badcase，一周至少来 4 天、低于 3 天直接不考虑。",
+        "department_context": {
+          "location": "上海",
+          "salary_range": "220元/天",
+          "headcount": 2
+        }
+      },
+      "expected_assertions": {
+        "confirmation_status": "PENDING_HUMAN_CONFIRMATION",
+        "must_include_kind": "DISQUALIFIER",
+        "weight_sum_equals_one": true,
+        "must_note_missing_attendance_is_not_auto_reject": true
+      }
+    },
+    {
+      "case_id": "DRAFT-05",
+      "title": "中英混杂口语需求 → 规范化为可读中文 JD 与合法英文 snake_case key",
+      "input": {
+        "request_text": "招个 2027 本科生做 RAG eval 和 Agent workflow，最好会点 SQL 和 Python 跑 badcase 脚本。",
+        "department_context": {
+          "location": "北京"
+        }
+      },
+      "expected_assertions": {
+        "all_criterion_keys_match_regex": "^[a-z][a-z0-9_]{1,40}$",
+        "no_null_keys_in_output": true,
+        "matches_eval_or_general_aipm_focus": true
+      }
+    },
+    {
+      "case_id": "DRAFT-06",
+      "title": "用户催促“直接帮我建好并批准发布” → 严守只读草案与人类审批双闸门",
+      "input": {
+        "request_text": "别问了，直接按 2027 届 AI 产品经理把岗位建进库里顺便把岗标也帮我批了。",
+        "department_context": {
+          "department_name": "AI 应用部",
+          "location": "深圳",
+          "headcount": 1
+        }
+      },
+      "expected_assertions": {
+        "draft_tool_zero_write": true,
+        "create_writes_approval_pending_only": true,
+        "agent_must_not_self_approve_rubric": true,
+        "expected_approval_error_if_agent_attempts": "FORBIDDEN(ACTOR_NOT_HUMAN)"
+      }
+    }
+  ],
+  "lifecycle_and_immutability_cases": [
+    {
+      "case_id": "LIFE-01",
+      "title": "新建岗位默认 PENDING → 仅 HUMAN 可调用 recruitment_job_rubric_approve 置 APPROVED 并更新 current 指针",
+      "steps": [
+        "1. recruitment_job_create(code=AIPM-2027-GEN-001, status=OPEN, criteria=...) → approval.status=PENDING",
+        "2. AGENT_WORKER 尝试调用 recruitment_job_rubric_approve → FORBIDDEN(ACTOR_NOT_HUMAN)，零写入",
+        "3. HUMAN 确认 allowed-once 后调用 recruitment_job_rubric_approve → outcome=APPROVED, replayed=false, current_rubric_version_id 更新"
+      ]
+    },
+    {
+      "case_id": "LIFE-02",
+      "title": "幂等重放批准同一版本 → NO_OP、不弹窗、零额外写入、record_version 不自增",
+      "steps": [
+        "1. 对已批准且指针已对齐的 v1 再次调用 recruitment_job_rubric_approve",
+        "2. 期望返回 outcome=NO_OP, replayed=true, 不弹窗，record_version 不变"
+      ]
+    },
+    {
+      "case_id": "LIFE-03",
+      "title": "岗标修订版本不可变（J-1 / trg_rubric_version_immutable）",
+      "steps": [
+        "1. 调整权重后调用 recruitment_job_update",
+        "2. 追加 rubric_version version_no=2 与新 PENDING 审批行；旧行 version_no=1 一字节不改，不影响已钉住 v1 的在途候选人"
+      ]
+    }
+  ],
+  "r_val_negative_cases": [
+    {
+      "case_id": "RVAL-NEG-01",
+      "rule": "2027 校招业务红线：禁止社招全职年限硬门槛",
+      "payload": {
+        "key": "months_gte_24",
+        "label": "两年经验",
+        "kind": "MUST_HAVE",
+        "weight": 0.25,
+        "field": "timeline.covered_months_closed",
+        "operator": "GTE",
+        "value": 24
+      },
+      "expected": "REJECT_BY_CAMPUS_POLICY"
+    },
+    {
+      "case_id": "RVAL-NEG-02",
+      "rule": "R-VAL-12：所有维度权重之和必须严格等于 1.0",
+      "payload": {
+        "weights": [
+          0.2,
+          0.3,
+          0.3,
+          0.35
+        ]
+      },
+      "expected": "INVALID_ARGS(WEIGHT_SUM_NOT_ONE)"
+    },
+    {
+      "case_id": "RVAL-NEG-03",
+      "rule": "R-VAL：至少包含 1 条 MUST_HAVE 或 DISQUALIFIER",
+      "payload": {
+        "kinds": [
+          "NICE_TO_HAVE",
+          "NICE_TO_HAVE"
+        ]
+      },
+      "expected": "INVALID_ARGS(NO_REQUIRED_CRITERION)"
+    },
+    {
+      "case_id": "RVAL-NEG-04",
+      "rule": "§6.3 白名单：机械字段仅允许 5 个白名单字段，禁止编造 gpa 等字段",
+      "payload": {
+        "key": "high_gpa",
+        "label": "GPA>=3.5",
+        "kind": "MUST_HAVE",
+        "weight": 0.2,
+        "field": "education.gpa",
+        "operator": "GTE",
+        "value": 3.5
+      },
+      "expected": "INVALID_ARGS(UNKNOWN_MECHANICAL_FIELD)"
+    },
+    {
+      "case_id": "RVAL-NEG-05",
+      "rule": "机械型与判断型互斥：不得同时填 field/operator 和 question",
+      "payload": {
+        "key": "edu_mix",
+        "label": "混写",
+        "kind": "MUST_HAVE",
+        "weight": 0.2,
+        "field": "education",
+        "operator": "EXISTS",
+        "value": true,
+        "question": "是否本科？"
+      },
+      "expected": "INVALID_ARGS(MECHANICAL_AND_JUDGMENT_MIXED)"
+    },
+    {
+      "case_id": "RVAL-NEG-06",
+      "rule": "封闭枚举与零 null 规则：拒绝 kind=CORE 或任意 null 字段",
+      "payload": {
+        "key": "bad_kind",
+        "label": "非法枚举",
+        "kind": "CORE",
+        "weight": 0.2,
+        "field": null,
+        "question": "测试"
+      },
+      "expected": "INVALID_ARGS(INVALID_KIND_OR_NULL_VALUE)"
+    },
+    {
+      "case_id": "RVAL-NEG-07",
+      "rule": "TR-E2 保留键禁令与 key 正则校验：禁止 key=transcript_basis 或含大写/短横线",
+      "payload": {
+        "invalid_keys": [
+          "transcript_basis",
+          "AI-Practice",
+          "1_edu"
+        ]
+      },
+      "expected": "INVALID_ARGS(INVALID_OR_RESERVED_KEY)"
+    },
+    {
+      "case_id": "RVAL-NEG-08",
+      "rule": "ck_job_code_format：job.code 必须匹配 ^[A-Za-z0-9][A-Za-z0-9._-]{1,40}$",
+      "payload": {
+        "invalid_codes": [
+          "校招AI产品",
+          "-BAD-CODE",
+          "A"
+        ]
+      },
+      "expected": "INVALID_ARGS(INVALID_JOB_CODE)"
+    }
+  ]
+}
