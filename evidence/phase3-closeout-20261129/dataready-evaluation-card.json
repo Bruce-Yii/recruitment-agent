@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "2.2.0",
+  "executionMode": "contract_smoke",
+  "runId": "eval-v2-contract-g0-1795913841299",
+  "generatedAt": "2026-11-29T00:57:21.302Z",
+  "totalCases": 11,
+  "byDataTier": {
+    "tier1_private_corpus": {
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "passRate": 1
+    },
+    "tier2_public_benchmark": {
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "passRate": 1
+    },
+    "tier3_fault_injection": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "passRate": 1
+    }
+  },
+  "byEvalPoint": {
+    "P1_ParseUnderstand": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "passRate": 1
+    },
+    "P2_ScreeningThreeState": {
+      "total": 1,
+      "passed": 1,
+      "failed": 0,
+      "passRate": 1
+    },
+    "P3_LinearRoundHandoff": {
+      "total": 0,
+      "passed": 0,
+      "failed": 0,
+      "passRate": null
+    },
+    "P4_TranscriptScorecard": {
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "passRate": 1
+    },
+    "P5_DecisionAndTrace": {
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "passRate": 1
+    },
+    "P6_ChatAndPersonTrajectory": {
+      "total": 1,
+      "passed": 1,
+      "failed": 0,
+      "passRate": 1
+    }
+  },
+  "bySuitePool": {
+    "regression": {
+      "total": 10,
+      "passed": 10,
+      "failed": 0,
+      "passRate": 1
+    },
+    "capability": {
+      "total": 1,
+      "passed": 1,
+      "failed": 0,
+      "passRate": 1
+    }
+  },
+  "byMinGate": {
+    "G0": {
+      "total": 11,
+      "passed": 11,
+      "failed": 0,
+      "passRate": 1
+    },
+    "G1": {
+      "total": 0,
+      "passed": 0,
+      "failed": 0,
+      "passRate": null
+    },
+    "G2": {
+      "total": 0,
+      "passed": 0,
+      "failed": 0,
+      "passRate": null
+    }
+  },
+  "firstBreakdowns": [],
+  "counterMetricsOk": true,
+  "counterMetricBreaches": [],
+  "casePassMap": {
+    "P1-01": true,
+    "P1-02": true,
+    "P1-03": true,
+    "P1-04": true,
+    "P1-05": true,
+    "P2-05": true,
+    "P4-05": true,
+    "P4-06": true,
+    "P5-04": true,
+    "P5-06": true,
+    "P6-01": true
+  }
+}

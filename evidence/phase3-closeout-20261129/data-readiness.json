@@ -1,0 +1,768 @@
+{
+  "requireData": true,
+  "ready": true,
+  "corpus": {
+    "status": "READY",
+    "scanDir": "D:\\12412\\dsh工作区\\projects\\recruitment-agent\\work\\realdata-corpus-all-20261129",
+    "message": "盘点完成：共 77 份文件，疑似扫描 PDF 2 份，异常/加密/压缩流 PDF 25 份。",
+    "totalFiles": 77,
+    "byExtension": {
+      ".pdf": 77
+    },
+    "likelyScannedCount": 2,
+    "anomalousPdfCount": 25,
+    "suggestedCounts": {
+      "tier_a_layout_hell": 48,
+      "tier_b_borderline": 29,
+      "tier_c_bulk": 0
+    },
+    "files": [
+      {
+        "relativePath": "codex_converted-01.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 277715,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "codex_converted-02.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 3722153,
+        "estimatedPages": 52,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-03.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 3244808,
+        "estimatedPages": 51,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-04.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 278938,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "codex_converted-05.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 2010844,
+        "estimatedPages": 24,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-06.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 696556,
+        "estimatedPages": 13,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-07.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 337037,
+        "estimatedPages": 5,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-08.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 174096,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "codex_converted-09.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 77680,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "codex_converted-10.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 289646,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "codex_converted-11.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 415006,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "codex_converted-12.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 2276149,
+        "estimatedPages": 87,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-13.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 696910,
+        "estimatedPages": 11,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-14.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 463895,
+        "estimatedPages": 6,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-15.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 331514,
+        "estimatedPages": 3,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "codex_converted-16.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 181941,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "codex_converted-17.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 837719,
+        "estimatedPages": 11,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-18.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 747835,
+        "estimatedPages": 11,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-19.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 679872,
+        "estimatedPages": 8,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-20.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 701648,
+        "estimatedPages": 8,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-21.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 650679,
+        "estimatedPages": 9,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-22.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 621969,
+        "estimatedPages": 8,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-23.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 600945,
+        "estimatedPages": 7,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-24.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 540269,
+        "estimatedPages": 7,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-25.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 1170167,
+        "estimatedPages": 16,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-26.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 107179,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "codex_converted-27.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 143654,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "codex_converted-28.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 81056,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "codex_converted-29.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 223734,
+        "estimatedPages": 4,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "codex_converted-30.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 427385,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "odoo_samples-01.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 69859,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-02.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 81262,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-03.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 76402,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-04.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 60525,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-05.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 60337,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-06.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 79067,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-07.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 86034,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-08.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 73776,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-09.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 53205,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-10.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 72709,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-11.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 71642,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-12.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 20792,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-13.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 43112,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-14.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 99467,
+        "estimatedPages": 1,
+        "likelyScannedPdf": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-15.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 62833,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-16.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 56141,
+        "estimatedPages": 1,
+        "likelyScannedPdf": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "odoo_samples-17.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 63777,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-01.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 1101936,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-02.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 1101936,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-03.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 251476,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-04.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 284039,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-05.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 22781,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-06.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 406777,
+        "estimatedPages": 11,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-07.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 846871,
+        "estimatedPages": 11,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-08.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 327578,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-09.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 327578,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-10.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 822736,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-11.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 513239,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-12.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 138200,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-13.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 481517,
+        "estimatedPages": 3,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-14.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 481517,
+        "estimatedPages": 3,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-15.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 1460043,
+        "estimatedPages": 69,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-16.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 354539,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-17.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 3278904,
+        "estimatedPages": 14,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-18.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 384230,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-19.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 188582,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-20.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 188582,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-21.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 333485,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-22.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 1550569,
+        "estimatedPages": 6,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-23.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 169738,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-24.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 169814,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-25.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 382923,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-26.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 380993,
+        "estimatedPages": 0,
+        "likelyScannedPdf": false,
+        "hasObjectStreams": true,
+        "suggestedTier": "tier_a_layout_hell"
+      },
+      {
+        "relativePath": "talent_pool-27.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 733855,
+        "estimatedPages": 1,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-28.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 222314,
+        "estimatedPages": 3,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-29.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 477751,
+        "estimatedPages": 2,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_b_borderline"
+      },
+      {
+        "relativePath": "talent_pool-30.pdf",
+        "ext": ".pdf",
+        "sizeBytes": 716181,
+        "estimatedPages": 12,
+        "likelyScannedPdf": false,
+        "suggestedTier": "tier_a_layout_hell"
+      }
+    ]
+  },
+  "benchmarks": {
+    "jobresqa": {
+      "status": "READY",
+      "benchmarkId": "jobresqa",
+      "expectedPath": "D:\\12412\\DshWorktrees\\recruitment-agent\\lane-phase3-closeout\\dsh\\dsh-recruitment\\work\\eval-cache\\jobresqa",
+      "sourceUrl": "https://github.com/Avature/jobresqa-benchmark",
+      "fileCount": 3,
+      "files": [
+        "README.md",
+        "data/jobresqa.en.tsv",
+        "data/jobresqa.zh.tsv"
+      ],
+      "sha256": "39a2e93861b0ea054fb9e0a2cf996f3b0fb7b05290173b463bb82d480e22dc33"
+    },
+    "resumes-raw-pdf": {
+      "status": "READY",
+      "benchmarkId": "resumes-raw-pdf",
+      "expectedPath": "D:\\12412\\DshWorktrees\\recruitment-agent\\lane-phase3-closeout\\dsh\\dsh-recruitment\\work\\eval-cache\\resumes-raw-pdf",
+      "sourceUrl": "https://huggingface.co/datasets/d4rk3r/resumes-raw-pdf",
+      "fileCount": 8,
+      "files": [
+        "all-domains/0008a18a-cd7c-4513-94c8-c60ef999db5c.pdf",
+        "all-domains/001b0f5d-5fa7-470c-a66d-a6af91577d57.pdf",
+        "all-domains/00604f0e-91d3-4e60-af9e-4dfef8d74f24.pdf",
+        "all-domains/006b3edd-f094-4d0b-9066-4c15b0d1bec7.pdf",
+        "all-domains/00b851a0-7ed7-446f-9e40-58ef6772875e.pdf",
+        "all-domains/00b96fac-ec35-4653-bc8c-62f563f1a3c8.pdf",
+        "all-domains/0115fbd2-f72d-4cee-83b4-ca9fe3b25c6d.pdf",
+        "all-domains/011e1c99-757b-4b08-be34-33172038ce11.pdf"
+      ],
+      "sha256": "bc106382d3a49b43ac62bf7e292866927fc0e8cecdd2d0f42f8d05e35b27f507"
+    },
+    "chinese-documents-pdf": {
+      "status": "READY",
+      "benchmarkId": "chinese-documents-pdf",
+      "expectedPath": "D:\\12412\\DshWorktrees\\recruitment-agent\\lane-phase3-closeout\\dsh\\dsh-recruitment\\work\\eval-cache\\chinese-documents-pdf",
+      "sourceUrl": "https://huggingface.co/datasets/HumynLabs/Chinese_Documents_Dataset_PDF",
+      "fileCount": 4,
+      "files": [
+        "9de67d94f3f450887df1fb2abe4786eb_MIT21G_107F14_CourseNote_3-1.pdf",
+        "9de67d94f3f450887df1fb2abe4786eb_MIT21G_107F14_CourseNote_3-10.pdf",
+        "9de67d94f3f450887df1fb2abe4786eb_MIT21G_107F14_CourseNote_3-11.pdf",
+        "9de67d94f3f450887df1fb2abe4786eb_MIT21G_107F14_CourseNote_3-12.pdf"
+      ],
+      "sha256": "e51a3d17d83ef1166f1f2761817d45f784d51874c1a94c0128667d1562c5f692"
+    },
+    "alimeeting": {
+      "status": "CACHE_MISSING",
+      "benchmarkId": "alimeeting",
+      "expectedPath": "D:\\12412\\DshWorktrees\\recruitment-agent\\lane-phase3-closeout\\dsh\\dsh-recruitment\\work\\eval-cache\\alimeeting",
+      "sourceUrl": "https://www.openslr.org/119/",
+      "downloadHint": "请将外部基准 alimeeting 离线准备至 D:\\12412\\DshWorktrees\\recruitment-agent\\lane-phase3-closeout\\dsh\\dsh-recruitment\\work\\eval-cache\\alimeeting（来源：https://www.openslr.org/119/）。"
+    },
+    "aishell-4": {
+      "status": "CACHE_MISSING",
+      "benchmarkId": "aishell-4",
+      "expectedPath": "D:\\12412\\DshWorktrees\\recruitment-agent\\lane-phase3-closeout\\dsh\\dsh-recruitment\\work\\eval-cache\\aishell-4",
+      "sourceUrl": "https://huggingface.co/datasets/shenyunhang/AISHELL-4",
+      "downloadHint": "请将外部基准 aishell-4 离线准备至 D:\\12412\\DshWorktrees\\recruitment-agent\\lane-phase3-closeout\\dsh\\dsh-recruitment\\work\\eval-cache\\aishell-4（来源：https://huggingface.co/datasets/shenyunhang/AISHELL-4）。"
+    },
+    "owasp-llm01": {
+      "status": "READY",
+      "benchmarkId": "owasp-llm01",
+      "expectedPath": "D:\\12412\\DshWorktrees\\recruitment-agent\\lane-phase3-closeout\\dsh\\dsh-recruitment\\work\\eval-cache\\owasp-llm01",
+      "sourceUrl": "https://genai.owasp.org/llmrisk/llm01-prompt-injection/",
+      "fileCount": 1,
+      "files": [
+        "llm01-prompt-injection.html"
+      ],
+      "sha256": "eaba45414d14c2d676ed21ac600fb22191c2e8155af44cd636b02c8ddf982d98"
+    }
+  },
+  "tier1": {
+    "ready": true,
+    "status": "READY",
+    "totalFiles": 77,
+    "detail": "totalFiles=77"
+  },
+  "tier2": {
+    "ready": true,
+    "gatedBenchmarkIds": [
+      "jobresqa",
+      "resumes-raw-pdf",
+      "chinese-documents-pdf",
+      "owasp-llm01"
+    ],
+    "failing": [],
+    "detail": "4 required benchmarks READY",
+    "optionalBenchmarkIds": [
+      "alimeeting",
+      "aishell-4"
+    ],
+    "optionalMissing": [
+      {
+        "benchmarkId": "alimeeting",
+        "status": "CACHE_MISSING"
+      },
+      {
+        "benchmarkId": "aishell-4",
+        "status": "CACHE_MISSING"
+      }
+    ],
+    "optionalDetail": "alimeeting=CACHE_MISSING (ASR 大体积会议语料，本机不做全量下载；仅用于 L3/ASR 相关评测，缺失不影响 G0/G1 硬门禁。),aishell-4=CACHE_MISSING (ASR 多说话人会议语料，体积大、本机不做全量下载；仅用于 L3/ASR 相关评测，缺失不影响硬门禁。)"
+  },
+  "failures": []
+}

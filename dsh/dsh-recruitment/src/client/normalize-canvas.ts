@@ -684,6 +684,11 @@ export function normalizeApplicationDetail(raw: unknown): CandidateCanvasVM {
     .filter((a) => !a.available);
 
   const summaryParts: string[] = [];
+  // 真机核验（D-209）：HOLD 决定会让流程停在 S7，但旧界面只回放"理由"，不说明「停住了/怎么继续」。
+  // 这里补一行显式引导：结论是什么、为什么停、下一步点哪里（不改变任何写行为）。
+  if (asStr(screening.result) === 'HOLD') {
+    summaryParts.push('当前初筛结论是「需再确认（HOLD）」，流程停在 S7：点「初筛结论」重新记录即可继续（会覆盖当前结论，需要确认原话）；也可以先对某条标准「纠偏」再重新评估。')
+  }
   if (asStr(screening.reason)) summaryParts.push(`初筛结论：${asStr(screening.reason)}`);
   // 自动初筛建议（非决定）：即使没有人工初筛决定，也把只读评估摘要摆到最前面。
   if (autoScreening) summaryParts.push(`自动初筛${autoScreening.verdictLabel}（建议）：${autoScreening.verdictSummary}`);
