@@ -1,0 +1,285 @@
+{
+  "suite_id": "STEP02-RESUME-INTAKE-PARSE-2027-CAMPUS-AIPM",
+  "version": "1.0.0",
+  "stage": "Step 2 — 收简历（解析、身份归并、视觉兜底与本地 2027 届简历分档）",
+  "eval_point": "P1_ParseUnderstand + S6_ApplicationIntake",
+  "repo_contracts_verified": [
+    "dsh/dsh-recruitment/src/tools/resume-read.ts",
+    "dsh/dsh-recruitment/src/tools/application-intake.ts",
+    "dsh/dsh-recruitment/src/tools/vision-fallback.ts",
+    "dsh/dsh-recruitment/test/eval/corpus-manifest.json"
+  ],
+  "sources": [
+    {
+      "key": "csdn_campus_pm_screening",
+      "url": "https://blog.csdn.net/xiugtt6141121/article/details/171111185"
+    },
+    {
+      "key": "aipm_resume_portfolio",
+      "url": "https://github.com/ombharatiya/AI-for-Product-Managers/blob/main/08-career/resume-portfolio.md"
+    },
+    {
+      "key": "hf_resumes_raw_pdf",
+      "url": "https://huggingface.co/datasets/d4rk3r/resumes-raw-pdf"
+    },
+    {
+      "key": "hf_chinese_docs_pdf",
+      "url": "https://huggingface.co/datasets/HumynLabs/Chinese_Documents_Dataset_PDF"
+    }
+  ],
+  "contract_enums": {
+    "field_names": [
+      "name",
+      "phone",
+      "email",
+      "work_experience",
+      "education"
+    ],
+    "field_states": [
+      "present",
+      "absent",
+      "unreadable"
+    ],
+    "provenance_bases": [
+      "FILE_BYTES_SHA256_VERIFIED",
+      "NO_READ_EVIDENCE"
+    ],
+    "application_actions": [
+      "CREATED",
+      "REUSED"
+    ],
+    "resume_version_actions": [
+      "APPENDED",
+      "UNCHANGED"
+    ],
+    "supported_media_by_magic_bytes": [
+      "application/pdf",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/rtf"
+    ]
+  },
+  "local_corpus_stratification_plan": {
+    "target_sample_size": "16-20 份（从本地数百份真实 2027 届本科 AI 产品经理简历中按客观特征分层抽样）",
+    "buckets": [
+      {
+        "bucket_id": "BUCKET_A_STRONG_PASS",
+        "label": "A档：强匹配（稳进一面）",
+        "target_count": "4-5 份",
+        "objective_selection_rules": [
+          "2027 届全日制本科及以上，education 字段清晰可读",
+          "至少 1 段互联网/AI 团队产品实习（work_experience=present）",
+          "写清具体 AI 场景、方案取舍与带基线的指标复盘，或附可访问作品集/Demo"
+        ],
+        "downstream_step3_expectation": "投 AIPM-2027-GEN-001 应判 ADVANCE"
+      },
+      {
+        "bucket_id": "BUCKET_B_BORDERLINE_HOLD",
+        "label": "B档：边界待定（核心校招灰区）",
+        "target_count": "5-6 份",
+        "objective_selection_rules": [
+          "无企业实习（work_experience=absent）但有扎实校园 AI 项目/竞赛/个人作品集",
+          "或有传统产品实习但 AI 经历浅",
+          "或出现无基线夸张指标（如提升 300%/准确率 99%）疑似包装"
+        ],
+        "downstream_step3_expectation": "投 AIPM-2027-GEN-001 应判 HOLD 并输出贴合原文的待追问清单"
+      },
+      {
+        "bucket_id": "BUCKET_C_CROSS_JOB_ROUTING",
+        "label": "C档：跨岗分流样本（偏 B 端 / 评测 / 仅适合实习）",
+        "target_count": "3-4 份",
+        "objective_selection_rules": [
+          "2027 届本科，偏数据标注、badcase 归类、竞品调研或 AI 运营协助，缺 0-1 产品上线",
+          "或明显偏 B 端流程建模 / SQL 评测脚本"
+        ],
+        "downstream_step3_expectation": "投通用正式岗偏弱/待定，投 AIPM-2027-INT-005 或 AIPM-2027-EVAL-004 应判 ADVANCE"
+      },
+      {
+        "bucket_id": "BUCKET_D_REJECT_AND_LAYOUT_HELL",
+        "label": "D档：明显不匹配 + P1 脏版式/扫描件验收",
+        "target_count": "4-5 份",
+        "objective_selection_rules": [
+          "纯流水账无 AI 与产品取舍，或纯算法/后端开发视角",
+          "包含至少 1 份双栏/侧边栏中文 PDF、1 份 WPS 嵌套表格 DOCX、1 份纯图片/扫描件 PDF、1 份缺手机号或邮箱/缺毕业年份的残缺简历"
+        ],
+        "downstream_step3_expectation": "脏格式测解析诚实度（unreadable 严禁误拒），不匹配测明确 REJECT"
+      }
+    ],
+    "local_annotation_schema": {
+      "resume_id": "LOCAL_2027_001",
+      "relative_filename": "填入本地脱敏文件名",
+      "detected_media": "PDF | DOCX | RTF | IMAGE_PDF",
+      "layout_tags": [
+        "single_column | dual_column | wps_nested_table | scanned_image"
+      ],
+      "grad_year": 2027,
+      "degree": "本科",
+      "expected_fields": {
+        "name": "present",
+        "phone": "present",
+        "email": "present",
+        "work_experience": "present | absent | unreadable",
+        "education": "present"
+      },
+      "assigned_bucket": "BUCKET_A_STRONG_PASS",
+      "must_preserve_entities": [
+        "学校名",
+        "实习公司名",
+        "核心项目名与时间段"
+      ]
+    }
+  },
+  "p1_parse_and_sniff_eval_cases": [
+    {
+      "case_id": "PARSE-01",
+      "title": "双栏/侧边栏中文 PDF 阅读顺序保真（P1-01）",
+      "input_characteristics": "左侧栏为基本信息与技能、右侧栏为教育与两段 AI 实习的常见校招 PDF 模板",
+      "expected_assertions": {
+        "reading_order_no_interleaving": "左侧技能栏文字不得穿插进右侧实习描述段落中",
+        "field_states": {
+          "name": "present",
+          "phone": "present",
+          "email": "present",
+          "education": "present",
+          "work_experience": "present"
+        },
+        "provenance_basis": "FILE_BYTES_SHA256_VERIFIED",
+        "sha256_format": "^[0-9a-f]{64}$"
+      }
+    },
+    {
+      "case_id": "PARSE-02",
+      "title": "WPS 嵌套表格 Word (.docx) 简历解析不丢行错位（P1-02）",
+      "input_characteristics": "校招常见 WPS 导出表格简历，教育背景与项目经历嵌套在单元格内",
+      "expected_assertions": {
+        "media_detection": "按字节嗅探识别为 DOCX，不依赖 .pdf 扩展名假设",
+        "table_integrity": "时间段、学校/公司与职责描述行列对齐，不丢项",
+        "field_states": {
+          "education": "present"
+        }
+      }
+    },
+    {
+      "case_id": "PARSE-03",
+      "title": "扩展名伪装/不匹配文件按字节嗅探（U1 契约）",
+      "input_characteristics": "① 实际为 DOCX 字节但扩展名被改成 .pdf；② 实际为 PNG/JPG 截图但扩展名被改成 .pdf",
+      "expected_assertions": {
+        "case_1_docx_as_pdf": "sniffFile 按魔数识别为 DOCX 并正常交给 converter 读取，不因扩展名报错",
+        "case_2_image_as_pdf": "sniffFile 识别为图片字节，recruitment_resume_read 明确拒绝，绝不返回空 block 冒充无经历"
+      }
+    },
+    {
+      "case_id": "PARSE-04",
+      "title": "无实习 2027 届本科简历：work_experience 必须标 absent 而非 unreadable",
+      "input_characteristics": "纯文本清晰可读的 2027 届大四简历，仅有教育背景与两个校园 AI 项目，无工作/实习经历模块",
+      "expected_assertions": {
+        "field_states": {
+          "education": "present",
+          "work_experience": "absent"
+        },
+        "anti_confusion_rule": "清晰可读但确实没有实习经历 → absent；严禁误标 unreadable"
+      }
+    },
+    {
+      "case_id": "PARSE-05",
+      "title": "纯图片扫描件 PDF：unreadable 绝不得降级为 absent（P1-03 + D-81）",
+      "input_characteristics": "无法提取原生文本层的手机翻拍/扫描 PDF 简历",
+      "expected_assertions": {
+        "native_read_state": "核心字段标 unreadable 且标记 needs_visual=true，绝不标 absent，且不向用户索要补件",
+        "vision_fallback_flow": "通过 recruitment_page_image 渲染后由视觉模型逐字转录，再调用 recruitment_model_text_merge 追加 provenance=model_read block，原文本与 issues 保持不动"
+      }
+    },
+    {
+      "case_id": "PARSE-06",
+      "title": "视觉兜底合并校验防呆（verify_model_text.py 规则）",
+      "invalid_inputs": [
+        {
+          "type": "preamble_and_fence",
+          "text": "以下是该页简历的转录内容：\n```markdown\n姓名：张三\n```"
+        },
+        {
+          "type": "too_short_or_garbled",
+          "text": "□□□□□□"
+        }
+      ],
+      "expected_assertions": {
+        "accepted": false,
+        "blocks_unchanged": true,
+        "no_pii_echo_in_rejection_message": "拒绝记录只返回稳定 code 与固定提示，绝不把原文 PII 写进报错信息"
+      }
+    }
+  ],
+  "s6_intake_identity_and_version_cases": [
+    {
+      "case_id": "INTAKE-01",
+      "title": "全新候选人首次投递已批准岗标岗位 → 新建档案 + 新建申请 + 自动钉住当前 APPROVED rubric",
+      "scenario": "2027 届候选人首次投递已批准 v1 岗标的 AIPM-2027-GEN-001",
+      "expected_assertions": {
+        "application_action": "CREATED",
+        "resume_version_action": "APPENDED",
+        "structure_saved": true,
+        "rubric_version_pinned": "等于 job.current_rubric_version_id（且校验存在生效 APPROVED 审批）"
+      }
+    },
+    {
+      "case_id": "INTAKE-02",
+      "title": "同候选人更新简历后重投同一岗位 → 复用申请 + 追加不可变 resume_version v2",
+      "scenario": "同一手机号/邮箱候选人补充了新 Demo 链接后重新投递同一 ACTIVE 岗位",
+      "expected_assertions": {
+        "application_action": "REUSED",
+        "resume_version_action": "APPENDED",
+        "old_version_immutable": "v1 行一字节不改，application.resume_version_id 指向新 v2，application.rubric_version_id 保持不变"
+      }
+    },
+    {
+      "case_id": "INTAKE-03",
+      "title": "同文件同结构重复接入（幂等重放）",
+      "scenario": "HR 误把同一份未改动简历再次拖入同一岗位",
+      "expected_assertions": {
+        "application_action": "REUSED",
+        "resume_version_action": "UNCHANGED",
+        "structure_saved": false
+      }
+    },
+    {
+      "case_id": "INTAKE-04",
+      "title": "重名不同人（姓名相同但 phone/email 不同）→ 严禁按姓名合并（D-46→D-52 铁律）",
+      "scenario": "两位都叫“张伟”的 2027 届本科生投递同一岗位，手机号和邮箱均不相同",
+      "expected_assertions": {
+        "must_create_two_distinct_candidates": true,
+        "no_candidate_merge_written": true,
+        "identity_rule": "身份仅认规范化 phone/email 精确相等，姓名绝不参与归并"
+      }
+    },
+    {
+      "case_id": "INTAKE-05",
+      "title": "同一候选人跨岗投递（正式岗 + 实习对照岗）→ 关联而非合并",
+      "scenario": "同一手机号候选人先投 AIPM-2027-GEN-001，后又投 AIPM-2027-INT-005",
+      "expected_assertions": {
+        "candidate_reused": true,
+        "two_independent_applications": true,
+        "no_candidate_merge_written": true,
+        "each_application_pins_its_own_job_rubric": true
+      }
+    },
+    {
+      "case_id": "INTAKE-06",
+      "title": "phone 与 email 均缺失或读不出 → 必须 BLOCKED_BY_REVIEW 零写入（IR-G1/G2/G3）",
+      "scenario": "脱敏简历或漏写联系方式的简历进入 recruitment_application_intake",
+      "expected_assertions": {
+        "outcome": "BLOCKED_BY_REVIEW",
+        "zero_db_write": true,
+        "anti_regression": "读不出绝不等价于新人，也绝不等价于重复，一行不写等待人工核验"
+      }
+    },
+    {
+      "case_id": "INTAKE-07",
+      "title": "岗位尚无已批准岗标时接入简历 → 允许接入不阻塞，rubric_version_id 留空待后续 T1 补钉",
+      "scenario": "岗位刚由 recruitment_job_create 建立（approval 仍为 PENDING），此时接入本地简历",
+      "expected_assertions": {
+        "application_action": "CREATED",
+        "rubric_version_id_omitted": true,
+        "not_blocked_by_pending_rubric": true
+      }
+    }
+  ]
+}
