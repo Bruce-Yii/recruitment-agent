@@ -216,7 +216,7 @@ export function formatEvaluationCardMarkdown(card: EvaluationCard): string {
     `- Mode: ${card.executionMode} | Generated: ${card.generatedAt} | Cases: ${card.totalCases} | Counter-Metrics: ${card.counterMetricsOk ? 'PASS' : 'BREACHED'}`,
     ...(card.coverage !== undefined
       ? [
-          `- Real Source Coverage: ${card.coverage.executedCases}/${card.coverage.totalCases} executed`,
+          `- Real Source Coverage: ${card.coverage.executedCases ?? card.coverage.realSourceCaseIds.length}/${card.coverage.totalCases ?? card.totalCases} executed`,
           `- Real Source Case IDs: ${card.coverage.realSourceCaseIds.join(', ') || 'none'}`,
           `- NO_REAL_SOURCE Case IDs: ${card.coverage.noRealSourceCaseIds.join(', ') || 'none'}`,
           `- Overall Pass Rate: ${card.passRate === null || card.passRate === undefined ? '— (NO_DATA)' : `${(card.passRate * 100).toFixed(1)}%`}`,
