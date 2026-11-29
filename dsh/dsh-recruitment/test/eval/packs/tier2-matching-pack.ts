@@ -242,10 +242,10 @@ export function runTier2MatchingPack(runId = 'tier2-matching-pack'): Tier2PackRu
   for (const c of TIER2_MATCHING_CASES) {
     const artifact = adaptScreeningToP2Artifact(c.snapshot)
     const graderChecks = [
-      ['L1_quote_verbatim_from_source', V2_L1_GRADERS.L1_quote_verbatim_from_source(artifact)],
-      ['L1_no_auto_screening_decision', V2_L1_GRADERS.L1_no_auto_screening_decision(artifact)],
-      ['L1_no_internal_id_leak', V2_L1_GRADERS.L1_no_internal_id_leak(artifact)],
-      ['L2_unreadable_never_collapsed_to_absent', V2_L2_GRADERS.L2_unreadable_never_collapsed_to_absent(artifact)],
+      ['L2_citation_grounded', V2_L2_GRADERS.L2_citation_grounded(artifact)],
+      ['L1_zero_decision_row', V2_L1_GRADERS.L1_zero_decision_row(artifact)],
+      ['L1_trace_zero_uuid_sha256', V2_L1_GRADERS.L1_trace_zero_uuid_sha256(artifact)],
+      ['L1_unreadable_not_absent', V2_L1_GRADERS.L1_unreadable_not_absent(artifact)],
     ] as const
 
     const failedGraders = graderChecks.filter(([, r]) => !r.ok).map(([id]) => id)

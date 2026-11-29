@@ -33,7 +33,7 @@ describe('Issue #127 PR-2：真实多岗位岗标 + Tier-2 公开匹配切片包
       )
     }
 
-    const t2 = card.byTier.tier2_public_benchmark
+    const t2 = card.byDataTier.tier2_public_benchmark
     assert.equal(t2.total, 10)
     assert.equal(t2.passed, 10)
     assert.equal(card.passRate, 1)
