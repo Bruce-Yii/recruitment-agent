@@ -36,7 +36,11 @@ export type AgentUiWriteIntent =
   | 'stage_advance'
   | 'candidate_constraint'
   | 'interview_schedule'
-  | 'decision_record';
+  | 'decision_record'
+  | 'job_rubric_approve'
+  | 'email_send'
+  | 'scorecard_submit'
+  | 'org_config_disable';
 
 export interface AgentUiWriteSummaryItem {
   readonly label: string;
@@ -55,14 +59,34 @@ export interface AgentUiWriteProposalPayload {
   readonly scheduled_end?: string;
   readonly timezone?: string;
   readonly final_outcome?: 'HIRE' | 'REJECT' | 'HOLD';
+  // 不可逆 / 对外触达 intent 的业务参数（与服务端 ui-dispatch 冻结契约一致）。
+  readonly job_id?: string;
+  readonly rubric_version_id?: string;
+  readonly approval_note?: string;
+  readonly recipient?: string;
+  readonly subject?: string;
+  readonly body_preview?: string;
+  readonly interview_id?: string;
+  readonly overall?: string;
+  readonly config_kind?: 'role' | 'team' | 'pipeline';
+  readonly config_id?: string;
+  readonly reason?: string;
+  // 执行侧所需的键（服务端 ui-dispatch 最终口径；旧 proposal 可能缺省）：
+  // 缺失时确认卡报错且不发半截请求（不猜模板 / 不伪造维度评估）。
+  readonly template_key?: string;
+  readonly dimensions?: Readonly<Record<string, string>>;
+  readonly transcript_basis?: string;
 }
 
 export interface AgentUiWriteProposal {
   readonly intent: AgentUiWriteIntent;
-  readonly application_id: string;
+  /** job_rubric_approve / org_config_disable 无申请对象，可缺省；其它 intent 必填。 */
+  readonly application_id?: string;
   readonly title: string;
   readonly tone?: 'default' | 'danger';
   readonly summary: readonly AgentUiWriteSummaryItem[];
+  /** 不可逆 intent 的详尽确认要点（操作对象 / 具体变更 / 核心依据 / 影响范围）。 */
+  readonly details?: readonly AgentUiWriteSummaryItem[];
   readonly fallback_modal?: AgentUiModalKind;
   readonly payload: AgentUiWriteProposalPayload;
 }
@@ -138,26 +162,39 @@ const VALID_WRITE_INTENTS: readonly AgentUiWriteIntent[] = [
   'candidate_constraint',
   'interview_schedule',
   'decision_record',
+  'job_rubric_approve',
+  'email_send',
+  'scorecard_submit',
+  'org_config_disable',
+];
+/** 这两个 intent 以 payload 里的对象键定位，application_id 可缺省（与 ui-dispatch 一致）。 */
+const NO_APPLICATION_INTENTS: readonly AgentUiWriteIntent[] = [
+  'job_rubric_approve',
+  'org_config_disable',
 ];
 
 function parseWriteProposal(raw: unknown): AgentUiWriteProposal | undefined {
   const obj = asRecord(raw);
   const intentRaw = asString(obj.intent);
   if (!(VALID_WRITE_INTENTS as readonly string[]).includes(intentRaw)) return undefined;
+  const intent = intentRaw as AgentUiWriteIntent;
   const applicationId = asString(obj.application_id);
   const title = asString(obj.title);
-  if (!applicationId || !title) return undefined;
-  const rawSummary = Array.isArray(obj.summary) ? obj.summary : [];
-  const summary: AgentUiWriteSummaryItem[] = rawSummary
-    .map((item) => {
-      const rec = asRecord(item);
-      const label = asString(rec.label);
-      const value = asString(rec.value);
-      return label && value ? { label, value } : null;
-    })
-    .filter((item): item is AgentUiWriteSummaryItem => item !== null)
-    .slice(0, 4);
+  const appIdOptional = (NO_APPLICATION_INTENTS as readonly string[]).includes(intentRaw);
+  if ((!appIdOptional && !applicationId) || !title) return undefined;
+  const readSummaryItems = (raw: unknown, limit: number): AgentUiWriteSummaryItem[] =>
+    (Array.isArray(raw) ? raw : [])
+      .map((item) => {
+        const rec = asRecord(item);
+        const label = asString(rec.label);
+        const value = asString(rec.value);
+        return label && value ? { label, value } : null;
+      })
+      .filter((item): item is AgentUiWriteSummaryItem => item !== null)
+      .slice(0, limit);
+  const summary = readSummaryItems(obj.summary, 4);
   if (summary.length === 0) return undefined;
+  const details = obj.details === undefined ? undefined : readSummaryItems(obj.details, 6);
   const toneRaw = asString(obj.tone);
   const tone: 'default' | 'danger' | undefined =
     toneRaw === 'danger' ? 'danger' : toneRaw === 'default' ? 'default' : undefined;
@@ -169,6 +206,18 @@ function parseWriteProposal(raw: unknown): AgentUiWriteProposal | undefined {
   const decisionRaw = asString(p.decision);
   const constraintKindRaw = asString(p.constraint_kind);
   const outcomeRaw = asString(p.final_outcome);
+  const configKindRaw = asString(p.config_kind);
+  const transcriptBasisRaw = asString(p.transcript_basis);
+  const dimensionsRaw = p.dimensions;
+  const dimensions: AgentUiWriteProposalPayload['dimensions'] =
+    dimensionsRaw && typeof dimensionsRaw === 'object' && !Array.isArray(dimensionsRaw)
+      ? Object.fromEntries(
+          Object.entries(dimensionsRaw).flatMap(([key, value]) => {
+            const assessment = asString(value);
+            return assessment ? [[key, assessment]] : [];
+          }),
+        )
+      : undefined;
   const payload: AgentUiWriteProposalPayload = {
     ...(decisionRaw === 'PASS' || decisionRaw === 'REJECT' ? { decision: decisionRaw } : {}),
     ...(asString(p.rationale) ? { rationale: asString(p.rationale) } : {}),
@@ -187,13 +236,32 @@ function parseWriteProposal(raw: unknown): AgentUiWriteProposal | undefined {
     ...(outcomeRaw === 'HIRE' || outcomeRaw === 'REJECT' || outcomeRaw === 'HOLD'
       ? { final_outcome: outcomeRaw }
       : {}),
+    ...(asString(p.job_id) ? { job_id: asString(p.job_id) } : {}),
+    ...(asString(p.rubric_version_id) ? { rubric_version_id: asString(p.rubric_version_id) } : {}),
+    ...(asString(p.approval_note) ? { approval_note: asString(p.approval_note) } : {}),
+    ...(asString(p.recipient) ? { recipient: asString(p.recipient) } : {}),
+    ...(asString(p.subject) ? { subject: asString(p.subject) } : {}),
+    ...(asString(p.body_preview) ? { body_preview: asString(p.body_preview) } : {}),
+    ...(asString(p.interview_id) ? { interview_id: asString(p.interview_id) } : {}),
+    ...(asString(p.overall) ? { overall: asString(p.overall) } : {}),
+    ...(configKindRaw === 'role' || configKindRaw === 'team' || configKindRaw === 'pipeline'
+      ? { config_kind: configKindRaw }
+      : {}),
+    ...(asString(p.config_id) ? { config_id: asString(p.config_id) } : {}),
+    ...(asString(p.reason) ? { reason: asString(p.reason) } : {}),
+    ...(asString(p.template_key) ? { template_key: asString(p.template_key) } : {}),
+    ...(dimensions && Object.keys(dimensions).length > 0 ? { dimensions } : {}),
+    ...(transcriptBasisRaw === 'TRANSCRIPT' || transcriptBasisRaw === 'NO_TRANSCRIPT'
+      ? { transcript_basis: transcriptBasisRaw }
+      : {}),
   };
   return {
-    intent: intentRaw as AgentUiWriteIntent,
-    application_id: applicationId,
+    intent,
+    ...(applicationId ? { application_id: applicationId } : {}),
     title,
     ...(tone ? { tone } : {}),
     summary,
+    ...(details && details.length > 0 ? { details } : {}),
     ...(fallbackModal ? { fallback_modal: fallbackModal } : {}),
     payload,
   };

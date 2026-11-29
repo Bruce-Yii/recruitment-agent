@@ -1,17 +1,21 @@
-// recruitment_ui_dispatch —— 只读 UI 调度工具（不碰数据库、不写业务事实）。
+// recruitment_ui_dispatch —— UI 调度工具（本工具自身零写库、零外部读取）。
 //
 // 为什么存在（design/v4/chat-canvas-interaction-spec.md §2/§3.1）：
 // 后端 Agent 已经能真实回答招聘问题，但右侧画布无法响应；产品要求"单轨同源"——
 // 快捷 pill 与手打一句话走同一条 `/recruitment/agent/turn` 链路，由 Agent 通过本工具
-// 表达"要导航到哪 / 页内聚焦哪一块 / 建议用户点哪个动作"，服务端校验后转成 SSE
-// `ui_action`，前端只消费、不针对单个按钮硬编码。
+// 表达"要导航到哪 / 页内聚焦哪一块 / 建议用户点哪个动作 / 提一份待确认的写草稿"，
+// 服务端校验后转成 SSE `ui_action`，前端只消费、不针对单个按钮硬编码。
 //
-// 三层动作（严禁混用）：
+// 四层动作（严禁混用）：
 //   * navigate       —— 明确的空间/对象切换（人才库、岗位、队列、某申请/某岗位）；
 //   * focus_section  —— 当前档案/岗位内的对照阅读，保持页面不切走，滚动+短时高亮；
-//   * suggest_action —— 可能触发写操作/表单弹窗的场景，在对话气泡里给建议按钮，**不自动弹窗**。
+//   * suggest_action —— 可能触发写操作/表单弹窗的场景，在对话气泡里给建议按钮，**不自动弹窗**；
+//   * propose_write  —— 参数齐全的写草稿，前端渲染**详尽确认卡**，真人点击后才由写动作执行。
 //
-// 本工具**只校验并回显 UI 意图**，零写库、零外部读取；真正切画布由前端消费 SSE。
+// 不可逆 / 对外触达操作（批准岗标、对外发邮件/邀请、正式提交面评、录用/淘汰拍板、停用组织配置）
+// 必须走 `propose_write` 且 `details` 覆盖「操作对象 / 具体变更 / 核心依据 / 影响范围」四要素；
+// 可逆/草稿类（置顶提醒、交接追问、初筛建议、草稿保存）可直接调用对应写工具。
+// 本工具**只校验并回显 UI 意图**，零写库、零外部读取；真正切画布/确认执行由前端消费 SSE。
 import type { ReadonlyToolDefinition, TextBlock } from './definition.ts'
 import { RecruitmentToolError } from './errors.ts'
 
@@ -26,13 +30,17 @@ export type UiQueueFilter = 'all' | 'screening' | 'interviewing'
 export type UiSectionKind = 'summary' | 'criteria' | 'resume' | 'interviews' | 'rubric' | 'candidates'
 export type UiModalKind = 'schedule' | 'screening' | 'decision' | 'email' | 'transfer'
 
-/** 对话内确认卡支持的高频单步写意图（仅提草稿，绝不落库）。 */
+/** 对话内确认卡支持的写意图（仅提草稿，绝不落库）。 */
 export type UiWriteIntent =
   | 'screening_decide'
   | 'stage_advance'
   | 'candidate_constraint'
   | 'interview_schedule'
   | 'decision_record'
+  | 'job_rubric_approve'
+  | 'email_send'
+  | 'scorecard_submit'
+  | 'org_config_disable'
 
 /** 确认卡事实摘要的一行（人话键值，禁止 UUID/机器码）。 */
 export interface UiWriteSummaryItem {
@@ -53,15 +61,34 @@ export interface UiWritePayload {
   readonly scheduled_end?: string
   readonly timezone?: string
   readonly final_outcome?: 'HIRE' | 'REJECT' | 'HOLD'
+  readonly job_id?: string
+  readonly rubric_version_id?: string
+  readonly approval_note?: string
+  readonly template_key?: 'INTERVIEW_INVITE' | 'SCREENING_RESULT' | 'OFFER'
+  readonly recipient?: string
+  /** 仅展示用可选键；真实 /email/send 禁止传 subject，服务端不会把它发给邮件通道。 */
+  readonly subject?: string
+  readonly body_preview?: string
+  readonly interview_id?: string
+  readonly overall?: string
+  readonly dimensions?: Readonly<Record<string, string>>
+  readonly transcript_basis?: string
+  readonly config_kind?: 'role' | 'team' | 'pipeline'
+  readonly config_id?: string
+  readonly reason?: string
 }
 
-/** 一份待真人点击确认的写动作草稿。 */
+/**
+ * 一份待真人点击确认的写动作草稿。
+ * `details` 对 5 个不可逆 intent 必填（四要素齐全才下发 ui_action）。
+ */
 export interface UiWriteProposal {
   readonly intent: UiWriteIntent
-  readonly application_id: string
+  readonly application_id?: string
   readonly title: string
   readonly tone?: 'default' | 'danger'
   readonly summary: readonly UiWriteSummaryItem[]
+  readonly details?: readonly UiWriteSummaryItem[]
   readonly fallback_modal?: UiModalKind
   readonly payload: UiWritePayload
 }
@@ -85,7 +112,16 @@ const SECTIONS: readonly UiSectionKind[] = ['summary', 'criteria', 'resume', 'in
 const MODALS: readonly UiModalKind[] = ['schedule', 'screening', 'decision', 'email', 'transfer']
 const WRITE_INTENTS: readonly UiWriteIntent[] = [
   'screening_decide', 'stage_advance', 'candidate_constraint', 'interview_schedule', 'decision_record',
+  'job_rubric_approve', 'email_send', 'scorecard_submit', 'org_config_disable',
 ]
+/** 不可逆 / 对外触达：必须给 details 四要素，缺一即 INVALID_ARGS（零写入、不下发 ui_action）。 */
+const IRREVERSIBLE_INTENTS: readonly UiWriteIntent[] = [
+  'decision_record', 'job_rubric_approve', 'email_send', 'scorecard_submit', 'org_config_disable',
+]
+/** 允许 application_id 缺省的 intent（改由 payload 里的 job_id / config_kind+config_id 定位对象）。 */
+const NO_APPLICATION_INTENTS: readonly UiWriteIntent[] = ['job_rubric_approve', 'org_config_disable']
+/** details 必须恰好覆盖这四类（顺序不限、可多不可少）。 */
+const DETAIL_LABELS: readonly string[] = ['操作对象', '具体变更', '核心依据', '影响范围']
 const TONES: readonly NonNullable<UiWriteProposal['tone']>[] = ['default', 'danger']
 const WRITE_PAYLOAD_KEYS: Readonly<Record<UiWriteIntent, readonly string[]>> = {
   screening_decide: ['decision', 'rationale'],
@@ -93,10 +129,16 @@ const WRITE_PAYLOAD_KEYS: Readonly<Record<UiWriteIntent, readonly string[]>> = {
   candidate_constraint: ['constraint_kind', 'constraint_text'],
   interview_schedule: ['round_number', 'interviewer_id', 'scheduled_start', 'scheduled_end', 'timezone'],
   decision_record: ['final_outcome'],
+  job_rubric_approve: ['job_id', 'rubric_version_id', 'approval_note'],
+  email_send: ['template_key', 'recipient', 'subject', 'body_preview'],
+  scorecard_submit: ['interview_id', 'overall', 'dimensions', 'transcript_basis', 'rationale'],
+  org_config_disable: ['config_kind', 'config_id', 'reason'],
 }
 
 const PAYLOAD_KEYS = new Set(['action', 'route', 'target_id', 'filter', 'section', 'modal', 'label', 'proposal'])
-const PROPOSAL_KEYS = new Set(['intent', 'application_id', 'title', 'tone', 'summary', 'fallback_modal', 'payload'])
+const PROPOSAL_KEYS = new Set([
+  'intent', 'application_id', 'title', 'tone', 'summary', 'details', 'fallback_modal', 'payload',
+])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function invalid(detail: string): never {
@@ -188,6 +230,52 @@ function validateSummary(raw: unknown): readonly UiWriteSummaryItem[] {
   return out
 }
 
+/**
+ * 确认卡「详尽四要素」校验：4..6 条，label ≤12 字 / value ≤120 字、禁机器文本。
+ * @param raw - 模型给的 details。
+ * @param requireFourLabels - 不可逆 intent 必须为四要素各给至少一条；缺失逐个点名。
+ */
+function validateDetails(raw: unknown, requireFourLabels: boolean): readonly UiWriteSummaryItem[] {
+  if (!Array.isArray(raw) || raw.length < 4 || raw.length > 6) invalid('proposal.details 必须是 4..6 条')
+  const out: UiWriteSummaryItem[] = []
+  const labels = new Set<string>()
+  for (const item of raw) {
+    const record = asRecord(item)
+    for (const key of Object.keys(record)) {
+      if (key !== 'label' && key !== 'value') invalid(`proposal.details 不允许字段 ${key}`)
+    }
+    const label = requireText(record.label, 'proposal.details.label', 12)
+    const value = requireText(record.value, 'proposal.details.value', 120)
+    rejectMachineText(label, 'proposal.details.label')
+    rejectMachineText(value, 'proposal.details.value')
+    labels.add(label)
+    out.push({ label, value })
+  }
+  if (requireFourLabels) {
+    const missing = DETAIL_LABELS.filter((label) => !labels.has(label))
+    if (missing.length > 0) invalid(`proposal.details 缺少必填 label：${missing.join('、')}`)
+  }
+  return out
+}
+
+/**
+ * scorecard_submit.dimensions：纯对象（1..40 键，值为字符串 ≤40）。
+ * 服务端只做形状校验，不复制任何业务维度规则；空对象/数组/非字符串值一律拒绝。
+ */
+function validateDimensions(raw: unknown): Readonly<Record<string, string>> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    invalid('scorecard_submit.dimensions 必须是纯对象')
+  }
+  const record = raw as Record<string, unknown>
+  const keys = Object.keys(record)
+  if (keys.length < 1 || keys.length > 40) invalid('scorecard_submit.dimensions 必须有 1..40 个键')
+  const out: Record<string, string> = {}
+  for (const key of keys) {
+    out[key] = requireText(record[key], `scorecard_submit.dimensions.${key}`, 40)
+  }
+  return out
+}
+
 function isOffsetIso(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return false
   return Number.isFinite(Date.parse(value))
@@ -252,6 +340,55 @@ function validateWritePayload(raw: unknown, intent: UiWriteIntent): UiWritePaylo
       ...(timezone === undefined ? {} : { timezone }),
     }
   }
+  if (intent === 'job_rubric_approve') {
+    const jobId = requireUuid(record.job_id, 'job_rubric_approve.job_id')
+    const rubricVersionId = record.rubric_version_id === undefined
+      ? undefined
+      : requireUuid(record.rubric_version_id, 'job_rubric_approve.rubric_version_id')
+    const approvalNote = optionalText(record.approval_note, 'job_rubric_approve.approval_note', 200)
+    return {
+      job_id: jobId,
+      ...(rubricVersionId === undefined ? {} : { rubric_version_id: rubricVersionId }),
+      ...(approvalNote === undefined ? {} : { approval_note: approvalNote }),
+    }
+  }
+  if (intent === 'email_send') {
+    // 真实 /email/send 只接受 template_key + 展示字段；subject 仅展示用、绝不发给邮件通道。
+    if (record.template_key !== 'INTERVIEW_INVITE' && record.template_key !== 'SCREENING_RESULT' && record.template_key !== 'OFFER') {
+      invalid('email_send.template_key 必须是 INTERVIEW_INVITE / SCREENING_RESULT / OFFER')
+    }
+    const recipient = requireText(record.recipient, 'email_send.recipient', 120)
+    const subject = optionalText(record.subject, 'email_send.subject', 120)
+    const bodyPreview = optionalText(record.body_preview, 'email_send.body_preview', 500)
+    return {
+      template_key: record.template_key,
+      recipient,
+      ...(subject === undefined ? {} : { subject }),
+      ...(bodyPreview === undefined ? {} : { body_preview: bodyPreview }),
+    }
+  }
+  if (intent === 'scorecard_submit') {
+    const interviewId = requireUuid(record.interview_id, 'scorecard_submit.interview_id')
+    const overall = requireText(record.overall, 'scorecard_submit.overall', 40)
+    const dimensions = record.dimensions === undefined ? undefined : validateDimensions(record.dimensions)
+    const transcriptBasis = optionalText(record.transcript_basis, 'scorecard_submit.transcript_basis', 40)
+    const rationale = optionalText(record.rationale, 'scorecard_submit.rationale', 500)
+    return {
+      interview_id: interviewId,
+      overall,
+      ...(dimensions === undefined ? {} : { dimensions }),
+      ...(transcriptBasis === undefined ? {} : { transcript_basis: transcriptBasis }),
+      ...(rationale === undefined ? {} : { rationale }),
+    }
+  }
+  if (intent === 'org_config_disable') {
+    if (record.config_kind !== 'role' && record.config_kind !== 'team' && record.config_kind !== 'pipeline') {
+      invalid('org_config_disable.config_kind 必须是 role / team / pipeline')
+    }
+    const configId = requireUuid(record.config_id, 'org_config_disable.config_id')
+    const reason = requireText(record.reason, 'org_config_disable.reason', 200)
+    return { config_kind: record.config_kind, config_id: configId, reason }
+  }
   if (record.final_outcome !== 'HIRE' && record.final_outcome !== 'REJECT' && record.final_outcome !== 'HOLD') {
     invalid('decision_record.final_outcome 必须是 HIRE / REJECT / HOLD')
   }
@@ -270,13 +407,24 @@ export function validateWriteProposal(raw: unknown): UiWriteProposal {
   }
   const intentRaw = record.intent
   if (typeof intentRaw !== 'string' || !(WRITE_INTENTS as readonly string[]).includes(intentRaw)) {
-    invalid('proposal.intent 必须是 screening_decide / stage_advance / candidate_constraint / interview_schedule / decision_record 之一')
+    invalid(`proposal.intent 必须是以下之一：${WRITE_INTENTS.join(' / ')}`)
   }
   const intent = intentRaw as UiWriteIntent
-  const applicationId = requireUuid(record.application_id, 'proposal.application_id')
+  // 岗位标尺批准 / 组织配置停用没有申请对象：application_id 可缺省，对象在 payload 里定位。
+  const noApplication = (NO_APPLICATION_INTENTS as readonly string[]).includes(intent)
+  const applicationId = record.application_id === undefined && noApplication
+    ? undefined
+    : requireUuid(record.application_id, 'proposal.application_id')
   const title = requireText(record.title, 'proposal.title', 24)
   rejectMachineText(title, 'proposal.title')
   const summary = validateSummary(record.summary)
+  const requireDetails = (IRREVERSIBLE_INTENTS as readonly string[]).includes(intent)
+  let details: readonly UiWriteSummaryItem[] | undefined
+  if (record.details === undefined) {
+    if (requireDetails) invalid('proposal.details 必填（不可逆操作必须列明操作对象/具体变更/核心依据/影响范围）')
+  } else {
+    details = validateDetails(record.details, requireDetails)
+  }
   const payload = validateWritePayload(record.payload, intent)
   let tone: UiWriteProposal['tone']
   if (record.tone !== undefined) {
@@ -294,10 +442,11 @@ export function validateWriteProposal(raw: unknown): UiWriteProposal {
   }
   return {
     intent,
-    application_id: applicationId,
+    ...(applicationId === undefined ? {} : { application_id: applicationId }),
     title,
     ...(tone === undefined ? {} : { tone }),
     summary,
+    ...(details === undefined ? {} : { details }),
     ...(fallbackModal === undefined ? {} : { fallback_modal: fallbackModal }),
     payload,
   }
@@ -458,7 +607,7 @@ const OUTPUT_SCHEMA: Record<string, unknown> = {
         proposal: {
           type: 'object',
           additionalProperties: false,
-          required: ['intent', 'application_id', 'title', 'summary', 'payload'],
+          required: ['intent', 'title', 'summary', 'payload'],
           properties: {
             intent: { type: 'string', enum: [...WRITE_INTENTS] },
             application_id: { type: 'string' },
@@ -466,6 +615,19 @@ const OUTPUT_SCHEMA: Record<string, unknown> = {
             tone: { type: 'string', enum: [...TONES] },
             summary: {
               type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['label', 'value'],
+                properties: {
+                  label: { type: 'string' },
+                  value: { type: 'string' },
+                },
+              },
+            },
+            details: {
+              type: 'array',
+              description: '4..6 人话条目，覆盖操作对象/具体变更/核心依据/影响范围（不可逆 intent 必填）。',
               items: {
                 type: 'object',
                 additionalProperties: false,
@@ -497,7 +659,9 @@ const PARAMETERS: Record<string, unknown> = {
         'navigate = 明确的空间/对象切换（人才库/岗位/队列/某申请/某岗位）；'
         + 'focus_section = 当前档案内对照阅读，保持页面不切走；'
         + 'suggest_action = 需要用户再点一下的动作（查完时段去约面、总结完去初筛/决策），绝不自动弹窗；'
-        + 'propose_write = 参数齐全的高频单步写动作草稿，前端渲染对话内确认卡，真人点击前绝不落库；参数不全时退回 suggest_action。',
+        + 'propose_write = 参数齐全的写动作草稿，前端渲染对话内确认卡，真人点击前绝不落库；参数不全时退回 suggest_action。'
+        + '不可逆操作（批准岗标/发邮件邀请/正式提交面评/录用淘汰拍板/停用组织配置）必须 propose_write 且 details 四要素；'
+        + '可逆草稿（置顶提醒/交接追问/初筛建议/草稿保存）可直接调用对应写工具。',
     },
     route: {
       type: 'string',
@@ -530,21 +694,42 @@ const PARAMETERS: Record<string, unknown> = {
     proposal: {
       type: 'object',
       additionalProperties: false,
-      required: ['intent', 'application_id', 'title', 'summary', 'payload'],
+      required: ['intent', 'title', 'summary', 'payload'],
       description:
-        '仅 action=propose_write：待真人确认的写动作草稿。参数必须来自真实查询；缺对象/面评/时段等参数时不要伪造，改用 suggest_action。',
+        '仅 action=propose_write：待真人确认的写动作草稿。参数必须来自真实查询；缺对象/面评/时段等参数时不要伪造，改用 suggest_action。'
+        + '不可逆 intent 必须另给 details（4..6 条，覆盖操作对象/具体变更/核心依据/影响范围）。',
       properties: {
         intent: {
           type: 'string',
           enum: [...WRITE_INTENTS],
-          description: 'screening_decide / stage_advance / candidate_constraint / interview_schedule / decision_record。',
+          description:
+            '无需 details：screening_decide / stage_advance / candidate_constraint / interview_schedule。'
+            + '不可逆（须 details）：decision_record / job_rubric_approve / email_send / scorecard_submit / org_config_disable。',
         },
-        application_id: { type: 'string', description: '真实 application UUID（不得伪造）。' },
+        application_id: {
+          type: 'string',
+          description: '真实 application UUID（不得伪造）；job_rubric_approve 与 org_config_disable 可缺省，改由 payload 的 job_id / config_kind+config_id 定位。',
+        },
         title: { type: 'string', description: '≤24 字中文标题，如「确认初筛通过」。' },
         tone: { type: 'string', enum: [...TONES], description: '淘汰/不通过用 danger，其余 default。' },
         summary: {
           type: 'array',
           description: '2..4 条人话键值；label ≤12 字、value ≤48 字，禁止 UUID/机器码。',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['label', 'value'],
+            properties: {
+              label: { type: 'string' },
+              value: { type: 'string' },
+            },
+          },
+        },
+        details: {
+          type: 'array',
+          description:
+            '不可逆 intent 必填：4..6 条人话键值，label ≤12 字、value ≤120 字，必须覆盖'
+            + '「操作对象」「具体变更」「核心依据」「影响范围」（顺序不限，缺任一则拒绝）。',
           items: {
             type: 'object',
             additionalProperties: false,
@@ -572,6 +757,27 @@ const PARAMETERS: Record<string, unknown> = {
             scheduled_end: { type: 'string' },
             timezone: { type: 'string' },
             final_outcome: { type: 'string', enum: ['HIRE', 'REJECT', 'HOLD'] },
+            job_id: { type: 'string', description: 'job_rubric_approve 必填 UUID。' },
+            rubric_version_id: { type: 'string', description: 'job_rubric_approve 可选 UUID。' },
+            approval_note: { type: 'string', description: 'job_rubric_approve 可选，≤200 字。' },
+            template_key: {
+              type: 'string',
+              enum: ['INTERVIEW_INVITE', 'SCREENING_RESULT', 'OFFER'],
+              description: 'email_send 必填：真实 /email/send 的模板键。',
+            },
+            recipient: { type: 'string', description: 'email_send 必填，≤120 字，仅展示用。' },
+            subject: { type: 'string', description: 'email_send 可选展示键，≤120 字；真实 /email/send 禁止传 subject。' },
+            body_preview: { type: 'string', description: 'email_send 可选展示键，≤500 字。' },
+            interview_id: { type: 'string', description: 'scorecard_submit 必填 UUID。' },
+            overall: { type: 'string', description: 'scorecard_submit 必填，非空 ≤40 字。' },
+            dimensions: {
+              type: 'object',
+              description: 'scorecard_submit 可选：纯对象 1..40 键，值为字符串 ≤40（只做形状校验）。',
+            },
+            transcript_basis: { type: 'string', description: 'scorecard_submit 可选，≤40 字。' },
+            config_kind: { type: 'string', enum: ['role', 'team', 'pipeline'], description: 'org_config_disable 必填。' },
+            config_id: { type: 'string', description: 'org_config_disable 必填 UUID。' },
+            reason: { type: 'string', description: 'org_config_disable 必填，≤200 字。' },
           },
         },
       },
@@ -580,31 +786,29 @@ const PARAMETERS: Record<string, unknown> = {
 }
 
 /**
- * 构造只读 UI 调度工具。
+ * 构造 UI 调度工具（自身零写库；确认卡由前端消费 SSE 后由写动作执行）。
  * @returns 可注册的 ReadonlyToolDefinition（零依赖、零副作用）。
  */
 export function createUiDispatchTool(): ReadonlyToolDefinition {
   return {
     name: UI_DISPATCH_TOOL_NAME,
     description:
-      'Read-only UI dispatch for the v4 workspace canvas. Use it when the human asks to open/switch a space '
-      + '(navigate), to compare/read a section on the current record (focus_section), when the next step may write '
-      + 'and should stay a human click (suggest_action), or when a high-frequency single-step write has every '
-      + 'required parameter from real data (propose_write). '
-      + 'navigate switches the right canvas; focus_section scrolls+highlights within the current page; '
-      + 'suggest_action renders a suggested button in the chat bubble and NEVER opens a modal automatically; '
-      + 'propose_write renders an inline confirmation card and NEVER writes by itself — the human must click. '
-      + 'Rules: navigate needs route (and target_id for application/job); focus_section needs section; '
-      + 'suggest_action needs label plus modal or route; propose_write needs proposal with intent/application_id/'
-      + 'title/summary(2..4)/payload, and per-intent fields. '
-      + 'When the human asks for one of the five high-frequency actions (add a pin/handoff reminder, pass/reject '
-      + 'screening, advance stage, schedule an interview at an already-known time, or record a final decision) '
-      + 'and you have the real application_id plus the required business values, call propose_write instead of '
-      + 'replying that you lack write capability: propose_write is only a draft for human confirmation and does '
-      + 'not write by itself. '
-      + 'If the object id, interviewer, or exact time is missing, fall back to suggest_action instead of inventing '
-      + 'values. For decision_record, still use propose_write even when scorecards are missing: the inline card '
-      + 'shows the blocker honestly and disables confirmation. Do not use it for business writes or data changes.',
+      'UI dispatch for the v4 workspace canvas. Validates and returns intents; never writes by itself. '
+      + 'navigate = switch space (route; target_id for application/job); '
+      + 'focus_section = scroll/highlight current page (section); '
+      + 'suggest_action = suggested chat button (label + modal/route), never auto-opens a modal. '
+      + 'propose_write = inline confirmation card; NOTHING is written until the human clicks. '
+      + 'IRREVERSIBLE / external-contact actions MUST use propose_write with details (4..6 items covering '
+      + '操作对象/具体变更/核心依据/影响范围): job_rubric_approve (approve job rubric), email_send (send email/invite '
+      + 'externally: template_key=INTERVIEW_INVITE|SCREENING_RESULT|OFFER + recipient; subject/body_preview are '
+      + 'display-only), scorecard_submit (formally submit interview scorecard: interview_id + overall, optional '
+      + 'dimensions/transcript_basis/rationale), decision_record (hire/reject final decision), '
+      + 'org_config_disable (disable role/team/pipeline config). '
+      + 'REVERSIBLE / draft actions (pin/handoff reminder, screening suggestion, draft save) may call the '
+      + 'corresponding write tool directly; screening_decide/stage_advance/candidate_constraint/'
+      + 'interview_schedule can use propose_write without details when every field is real. '
+      + 'Never invent ids/values; if any field is missing use suggest_action. For decision_record still use '
+      + 'propose_write when scorecards are missing: the card shows the blocker honestly.',
     parameters: PARAMETERS,
     output: {
       schema: OUTPUT_SCHEMA,

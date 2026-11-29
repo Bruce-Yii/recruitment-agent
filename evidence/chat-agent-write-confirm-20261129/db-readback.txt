@@ -1,0 +1,10 @@
+# DB readback (2026-11-29, Host 49349 / ra_chat_tools_demo)
+
+## A 可逆：candidate_constraint（对话直接写入，无确认卡）
+779f5ffc-77a5-448a-be6e-bd2e12c44557|PIN|二面重点追问带团队细节。|created_by=11111111-1111-4111-8111-000000000103|2026-11-29 08:07:49.224657+08
+
+## B 不可逆：rubric 第 3 版 approval + job 指针
+v1|11111111-1111-4111-8111-000000000403|APPROVED|decided_at=2026-11-29 06:55:32.676262+08
+v2|2ec6162f-b48d-44af-bea6-9a2e7c2b9fd2|APPROVED|decided_at=2026-11-29 07:55:35.816125+08
+v3|027dffcc-edde-43ad-ba87-c4599bbcd2ad|APPROVED|decided_at=2026-11-29 08:15:29.781958+08
+job.current_rubric_version_id=027dffcc-edde-43ad-ba87-c4599bbcd2ad
