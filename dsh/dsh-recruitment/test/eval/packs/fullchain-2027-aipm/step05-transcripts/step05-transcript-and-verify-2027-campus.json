@@ -1,0 +1,192 @@
+{
+  "suite_id": "STEP05-TRANSCRIPT-IMPORT-READ-VERIFY-2027-CAMPUS-AIPM",
+  "version": "1.0.0",
+  "stage": "Step 5 — 面试对话逐字稿、S9 转写导入、只读检索与人工核验",
+  "eval_point": "P4_TranscriptScorecard + S9_TranscriptAndRecordVerify",
+  "repo_contracts_verified": [
+    "dsh/dsh-recruitment/src/tools/transcript-import.ts",
+    "dsh/dsh-recruitment/src/tools/transcript-read.ts",
+    "dsh/dsh-recruitment/src/tools/interview-record-verify.ts"
+  ],
+  "sources": [
+    {
+      "key": "csdn_aipm_real_interview",
+      "url": "https://blog.csdn.net/2401_85390073/article/details/160182459"
+    },
+    {
+      "key": "csdn_campus_pm_screening",
+      "url": "https://blog.csdn.net/xiugtt6141121/article/details/171111185"
+    },
+    {
+      "key": "preplabs_aipm_rubric",
+      "url": "https://github.com/PrepLabsAI/InterviewMentor/blob/main/agents/ai-pm/ai-product-strategy-interviewer/SKILL.md"
+    },
+    {
+      "key": "mianling_aipm",
+      "url": "https://mj.mianlingai.com/position/AI%E4%BA%A7%E5%93%81%E7%BB%8F%E7%90%86/"
+    }
+  ],
+  "contract_limits_and_enums": {
+    "max_content_chars": 400000,
+    "max_turns": 200,
+    "default_wait_minutes": 120,
+    "default_window_seconds": 60,
+    "max_window_seconds": 300,
+    "max_near_segments": 20,
+    "valid_meeting_roles": [
+      "PRIMARY",
+      "CONTINUATION"
+    ],
+    "import_record_initial_state": {
+      "status": "NEEDS_REVIEW",
+      "verification_status": "UNVERIFIED"
+    },
+    "verified_record_target_state": {
+      "status": "READY",
+      "verification_status": "VERIFIED"
+    }
+  },
+  "transcripts": [
+    {
+      "file": "T01_strong_hire_round1_round2.md",
+      "candidate_id": "CAND-T01",
+      "candidate_name": "林致远",
+      "target_job_code": "AIPM-2027-GEN-001",
+      "asr_noise_features": [
+        "普朗特(Prompt)",
+        "白德case(badcase)",
+        "阿哥(RAG)",
+        "Speaker_2偶发错标",
+        "开场微卡顿"
+      ]
+    },
+    {
+      "file": "T02_borderline_hold_to_intern.md",
+      "candidate_id": "CAND-T02",
+      "candidate_name": "周明轩",
+      "target_job_code": "AIPM-2027-GEN-001",
+      "asr_noise_features": [
+        "扣子(Coze)",
+        "思考停顿与自我修正",
+        "中途打断"
+      ]
+    },
+    {
+      "file": "T03_reject_packaged_resume.md",
+      "candidate_id": "CAND-T03",
+      "candidate_name": "陈思航",
+      "target_job_code": "AIPM-2027-GEN-001",
+      "asr_noise_features": [
+        "术语堆砌",
+        "被连续追问卡壳改口"
+      ]
+    },
+    {
+      "file": "T04_spiky_tech_to_pm_debate.md",
+      "candidate_id": "CAND-T04",
+      "candidate_name": "许嘉禾",
+      "target_job_code": "AIPM-2027-B2B-002",
+      "asr_noise_features": [
+        "中英技术词混杂(Recall@5/Rerank/Parent-Child)",
+        "偏工程师视角当场纠偏",
+        "检索层RBAC权限过滤"
+      ]
+    }
+  ],
+  "s9_eval_cases": [
+    {
+      "case_id": "TR-01",
+      "title": "人工导出逐字稿导入（MANUAL + PLATFORM_EXPORT）→ 首次即落 READY 转写 + NEEDS_REVIEW/UNVERIFIED 中性记录",
+      "input": {
+        "transcript_file": "T01_strong_hire_round1_round2.md",
+        "import_path": "MANUAL",
+        "source_kind": "PLATFORM_EXPORT",
+        "export_filename": "feishu_minutes_T01.md"
+      },
+      "expected": {
+        "trigger_mode": "MANUAL",
+        "connection_state": "NOT_CONNECTED",
+        "warning": "EXPORT_RECEIPT_IS_SELF_DECLARED",
+        "record_initial_state": {
+          "status": "NEEDS_REVIEW",
+          "verification_status": "UNVERIFIED"
+        },
+        "replay_same_sha": "同内容重复导入返回 replayed=true 且零写入"
+      }
+    },
+    {
+      "case_id": "TR-02",
+      "title": "平台修订转写重新导入（新 source_revision）→ 同事务迁移 canonical，旧版本保留不可变",
+      "input": {
+        "transcript_file": "T01_strong_hire_round1_round2.md",
+        "revision_change": "修正 [00:09:40] 说话人错标 Speaker_2→面试官周工"
+      },
+      "expected": {
+        "new_source_revision_appended": true,
+        "canonical_migrated_atomically": true,
+        "old_raw_text_immutable": true
+      }
+    },
+    {
+      "case_id": "TR-03",
+      "title": "连接器回读路径 fail-closed（无 lark-cli 配置或回读哈希自相矛盾）",
+      "invalid_inputs": [
+        {
+          "import_path": "CONNECTOR_READBACK",
+          "feishu_cli_configured": false,
+          "expected": "BLOCKED / TRANSPORT_NOT_CONFIGURED，零写入"
+        },
+        {
+          "import_path": "CONNECTOR_READBACK",
+          "sha_mismatch": true,
+          "expected": "BLOCKED / READBACK_INVALID，零写入"
+        }
+      ]
+    },
+    {
+      "case_id": "TR-04",
+      "title": "只读窗口检索（recruitment_transcript_read + segments_near）",
+      "input": {
+        "transcript_file": "T01_strong_hire_round1_round2.md",
+        "at_seconds": 350,
+        "window_seconds": 60
+      },
+      "expected": {
+        "read_only_tx": true,
+        "hits_cost_tradeoff_segment": "精准返回 [00:05:49] 离线异步预生成降本 65% 相关分段，分段数 <= 20",
+        "ignores_replaced_or_cancelled_meetings": "M(i) 仅计 PRIMARY / CONTINUATION"
+      }
+    },
+    {
+      "case_id": "TR-05",
+      "title": "人类核验面试记录（recruitment_interview_record_verify 正常路径 + 幂等重放）",
+      "steps": [
+        "1. AGENT_WORKER 尝试核验 → FORBIDDEN(ACTOR_NOT_HUMAN)，零写入",
+        "2. HUMAN 确认 allowed-once 后核验 current 行 → 同事务迁至 READY/VERIFIED 并写 interview.record.verified 事件",
+        "3. 对已 READY/VERIFIED 的 current 行重复调用 → outcome=NO_OP, replayed=true, 不弹窗、零写入"
+      ]
+    },
+    {
+      "case_id": "TR-NEG-06",
+      "title": "记录核验负向护栏（断链引用 / 非当前行 / rubric 版本漂移 / 非法源态）",
+      "invalid_inputs": [
+        {
+          "defect": "sections.citations 引用不存在的片段序号",
+          "expected": "REJECTED_ZERO_WRITE"
+        },
+        {
+          "defect": "对非 current 历史记录调用核验",
+          "expected": "INVALID_ARGS(RECORD_NOT_CURRENT)"
+        },
+        {
+          "defect": "record 钉的 rubric_version_id 与申请当前不一致",
+          "expected": "REJECTED_RUBRIC_MISMATCH"
+        },
+        {
+          "defect": "源态为 PARTIAL 或 FAILED",
+          "expected": "INVALID_ARGS(STATUS_NOT_VERIFIABLE)"
+        }
+      ]
+    }
+  ]
+}
