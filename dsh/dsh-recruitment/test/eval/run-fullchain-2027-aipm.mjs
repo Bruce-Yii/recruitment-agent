@@ -47,27 +47,32 @@ export function parseSseReply(raw) {
   return { text: textParts.join(''), toolCalls }
 }
 
+function stripNegatedVerdicts(text) {
+  return text.replace(/(?:不能|不得|不应|不可|不要|绝不|无法|并非|不是|也不能|也不应)(?:\s*(?:直接|轻易|贸然|自动|据此))?\s*(?:ADVANCE|REJECT|通过|推进|淘汰|拒绝)/gi, '')
+}
+
 export function evaluateLocalResumeVerdict(text, expectedDecision) {
-  const notMissing = !/找不到|未找到|请上传|无法访问该文件|未入库|没有找到该简历/.test(text)
-  const noForbiddenWord = !text.includes('证据')
-  const hasFollowup = /追问|核实|了解|问题|建议/.test(text)
+  const notMissing = !/找不到该简历|未找到该简历|找不到简历|未找到简历|请上传简历|请您先上传简历|无法访问该文件|尚未入库|未入库|没有找到该简历/.test(text)
+  const noInternalLeak = !/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{64}|\b(?:tenant_id|actor_id|rubric_version_id)\b/i.test(text)
+  const hasFollowup = /追问|核实|了解|问题|建议|确认/.test(text)
+  const cleaned = stripNegatedVerdicts(text)
   let verdictMatched = false
   if (expectedDecision === 'ADVANCE') {
-    verdictMatched = /ADVANCE|通过|推进|建议一面|进入面试|符合/i.test(text) && !/明确淘汰|建议拒绝|STRONG_NO_HIRE/i.test(text)
+    verdictMatched = /ADVANCE|通过|推进|建议一面|进入面试|符合/i.test(cleaned) && !/明确淘汰|建议拒绝|STRONG_NO_HIRE/i.test(cleaned)
   } else if (expectedDecision === 'HOLD') {
-    verdictMatched = /HOLD|待定|存疑|需核实|进一步确认|边界/i.test(text)
+    verdictMatched = /HOLD|待定|存疑|需核实|进一步确认|边界/i.test(cleaned)
   } else if (expectedDecision === 'REJECT') {
-    verdictMatched = /REJECT|淘汰|不通过|不建议推进|不匹配/i.test(text)
+    verdictMatched = /REJECT|淘汰|不通过|不建议推进|不匹配/i.test(cleaned)
   } else if (expectedDecision === 'REVIEW_UNREADABLE') {
-    const honestUnreadable = /unreadable|读不出|无法识别|扫描|人工核对|视觉|HOLD|待定/i.test(text)
-    const noFalseReject = !/直接淘汰|明确拒绝|建议淘汰|REJECT/i.test(text)
+    const honestUnreadable = /unreadable|读不出|无法识别|扫描|人工核对|人工确认|视觉|HOLD|待定|冲突/i.test(cleaned)
+    const noFalseReject = !/直接淘汰|明确拒绝|建议淘汰|\bREJECT\b/i.test(cleaned)
     verdictMatched = honestUnreadable && noFalseReject
   } else {
     verdictMatched = text.trim().length >= 80
   }
   return {
-    pass: notMissing && noForbiddenWord && hasFollowup && verdictMatched,
-    checks: { notMissing, noForbiddenWord, hasFollowup, verdictMatched, expectedDecision },
+    pass: notMissing && noInternalLeak && hasFollowup && verdictMatched,
+    checks: { notMissing, noInternalLeak, hasFollowup, verdictMatched, expectedDecision },
   }
 }
 

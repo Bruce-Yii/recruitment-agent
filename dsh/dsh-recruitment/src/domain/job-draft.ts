@@ -882,7 +882,7 @@ const YEARS_PATTERNS: readonly RegExp[] = [
 ]
 
 /** "经验不限 / 应届" 模式。 */
-const EXPERIENCE_UNLIMITED_RE = /(经验不限|不限经验|应届生|应届|无经验要求)/
+const EXPERIENCE_UNLIMITED_RE = /(经验不限|不限经验|应届生|应届|校招|校园招聘|秋招|春招|实习生|实习岗|20\d{2}\s*届|无经验要求)/
 
 /** 学历模式（按包含关系取最先出现的词）。 */
 const EDUCATION_WORDS: readonly string[] = ['博士', '硕士', '本科', '大专']

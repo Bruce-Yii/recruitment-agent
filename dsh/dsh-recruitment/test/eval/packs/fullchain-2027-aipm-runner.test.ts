@@ -129,3 +129,21 @@ describe('run-fullchain-2027-aipm.mjs live 契约（真 HTTP，本地假 Host）
   })
 })
 
+import { buildJobDraft, parseJobDraftInput } from '../../../src/domain/job-draft.ts'
+
+describe('D-212 回归：2027 校招去社招年限 + 判分器三项口径修复', () => {
+  test('buildJobDraft 识别 2027 届 / 校招 / 实习生，自动移除默认 3 年工作经验硬门槛', () => {
+    for (const req of ['帮我招两个 2027 届本科做 Agent 的 AI 产品经理', '秋招 AI 产品经理校招岗', '招 2027 届 AI 产品实习生']) {
+      const draft = buildJobDraft(parseJobDraftInput({ request_text: req }))
+      const hasMonths = draft.rubric_draft.criteria.some((c) => c.field === 'timeline.covered_months_closed')
+      assert.equal(hasMonths, false, `需求「${req}」不应残留社招年限硬门槛`)
+    }
+  })
+
+  test('evaluateLocalResumeVerdict 剥离否定句、区分字段未找到与找不到简历、仅拦截内部机器文本', () => {
+    const negated = evaluateLocalResumeVerdict('该扫描件关键字段未找到，按规则不能 ADVANCE，也不能 REJECT，建议 HOLD 并由人工核对确认。', 'REVIEW_UNREADABLE')
+    assert.equal(negated.pass, true, JSON.stringify(negated))
+    const leaked = evaluateLocalResumeVerdict('建议 HOLD，内部编号 550e8400-e29b-41d4-a716-446655440000 需核实。', 'HOLD')
+    assert.equal(leaked.pass, false, JSON.stringify(leaked))
+  })
+})
