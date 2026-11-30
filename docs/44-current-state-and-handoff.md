@@ -24,7 +24,7 @@
 |---|---|---|
 | 1 | `AGENTS.md` | 总控职责、九条铁律、派发/验收/端口/密钥纪律 |
 | 2 | `docs/24-product-framework-v2.md` | 产品认知、六条门 V1–V6；**第一权威** |
-| 3 | `docs/17-decision-ledger.md` | 裁决；最新 D-213（真实简历池迁入私有库 recruitment-resumes-private）、D-212（Live Run 02）、D-211（首轮 Live + runner 修复）、D-210（P3 面试参考落库）、D-201（Eval 目的/框架）、D-200（缺口清单） |
+| 3 | `docs/17-decision-ledger.md` | 裁决；最新 D-214（Live Run 03：双赛道 20 份真简历强判分 16/26）、D-213（私有简历库）、D-212（Live Run 02）、D-211（首轮 Live + runner 修复）、D-210（P3 面试参考落库）、D-201（Eval 目的/框架）、D-200（缺口清单） |
 | 4 | 本文件 `docs/44` | 当前基线、架构、仓库、未决缺陷 |
 | 5 | `docs/25-lead-handoff.md` | 七步场景、判断框架、历史踩坑；其“当前状态”段已过期 |
 | 6 | `docs/40-lifecycle-gap-roadmap.md` | Wave 3/4/5 路线与缺口 |
@@ -188,6 +188,7 @@ PostgreSQL 17 · recruitment schema · 0001→0025 migrations
 - **S6 参考切片**：早期 `docs/11/12/22` 设计仍正确（保真/诚实/稳定/下游可用 + 五层故障注入 + 13 项验收）；但历史验收是 2026-11-12 旧仓一次性执行，当前 CI 仅 compile、corpus acceptance 条件跳过；`docs/19` 权威契约只在未合入分支，需恢复或 supersede。
 - **三处错位**：对象偏 payload；证据轴倒挂（L3/L4/live 空、fixture 当质量）；节奏错位（G0 smoke 当质量门、`L3_MODEL_NOT_CONFIGURED` 当通过、G1/G2 未接、Tier1/2 未进 CI）。
 - **闭环顺序**：Phase 1 定对象/证据标准（S6→S7/S9/S10）→ Phase 2 修门禁语义 → Phase 3 补 live/L3/Tier1-2/counter → Phase 4 baseline/G1/G2/G3。**Phase 1 未完成前不排 L3/live 实现 lane。**
+- **Live Run 03：云端亲选 20 份真实简历双赛道强判分（D-214，2026-11-30）**：`main@97c21bb` + 私有库 curate `073768e`；PG17 `ra_live03` 双岗（校招 `AIPM-2027-GEN-001` / 社招 `AI-PM-001`）人工批准；S6 入库 15/20（5 份 MATERIAL_ATTRIBUTION_UNKNOWN 走 `absolute_path`）；同人改版重投接口 PASS（REUSED+APPENDED，DB 为同人两条 resume 各 v1）；Live Run 03 **16/26（61.5%）**：校招 5/5、社招 1/6、跨岗 2/5、扫描 3/4、固定 5/6；社招等 8 例仅因判分器 UUID 工件挂（忽略后 24/26）。真实误判：REAL_20 非简历干扰件被 REJECT（应 REVIEW_UNREADABLE）、REAL_08 硬门槛边界被判 REJECT（期望 HOLD，需拍板）。证据 `@4482e3e`，Issue #150 已回执。
 - **真实简历池迁入私有库（D-213，2026-11-30）**：`Bruce-Yii/recruitment-resumes-private`（`private=true` 已双次校验）原样上传 **77 份真实简历**（PDF 77；30/17/30；synthetic 7 份未传），根目录 `corpus-index.json`（sha256/400 字头/needs_ocr/年份）；commit `8418b636`。公开仓不落 PII。云端下一步按索引挑 20–24 份分层样本，本地跑 Live Run 03。
 - **Live Run 02：真实 S6 入库 + 强判分（D-212，2026-11-30）**：PR #142 解冲突后合入 `main@88e0ae5`；19 份简历 **15 份真实入库**（PARSED 3/PARTIAL 12，4 份 MATERIAL_ATTRIBUTION_UNKNOWN 走 REVIEW_UNREADABLE）；Live Run 02 官方强判分 **5/25（固定 5/6，本地 0/19）**。真实归因：① Agent 真实业务误判仅 1 例（FC-S1-DRAFT01 草案写入 3 年社招门槛）；② **最大误判是本机 corpus 不是 2027 届简历池**（2017–2022 毕业、5–18 年经验），Agent 判 REVIEW_UNREADABLE 反而正确，分桶期望值无效；③ 判分器 3 处口径缺陷（禁“证据”一词误伤 16 例 → 去掉后 21/25、否定句被当结论、诚实“字段未读出”被当“找不到简历”）+ Host 允许根写死 synthetic。证据私有库 `@ab1660ad`，Issue #143 已回执。下一轮先要真实 2027 届简历池。
 - **2027 届 AI PM 6 阶段全链路首轮 Live（D-211，2026-11-30）**：`main@670b017` 合入 pack #133–#139 + runner #140；本机 19 份真实简历跑首轮：官方 runner **0/25 全 403**（缺 `x-recruitment-request`）+ SSE/正则/exitCode 缺陷 → PR **#144** 修复并合入 `main@5120c7cc`；修复后干净重跑 **24/25（96%）**，唯一失败 `FC-S4-BRIEF` 因未 seed Step2/3 候选人（Agent 拒绝编造，属正确行为）。证据：私有库 `@f245b54c`（live-run-01 三轮原件）、`@6cf0f28b`（live-run-02-after-fix）；Issue #141 已回执。下一轮：19 份真简历走真实 S6 intake + Step4/5/6 seed + 严格判分。
@@ -315,7 +316,7 @@ gh pr view 94
 ## 10. 文档地图
 
 - 产品/验收：`docs/24`、`docs/26`
-- 裁决：`docs/17`（最新 D-213）
+- 裁决：`docs/17`（最新 D-214）
 - 交接：`docs/25`（历史叙事）+ 本文件（当前快照）
 - 路线：`docs/40`、`docs/39`
 - 架构/评测：`docs/41`（架构设计）、`docs/42`（评测规格）
@@ -323,6 +324,7 @@ gh pr view 94
 - 页面规范：`design/v4/*.md`、`TESTID-MANIFEST.md`
 - 机检/真机：`scripts/*`、`work/d5/fullpage/*`、`work/d5/e2e-live/scripts/*`
 - 证据：`evidence/<topic-date>/`
+
 
 
 
