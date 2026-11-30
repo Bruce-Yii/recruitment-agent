@@ -2304,3 +2304,9 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **通过的固定用例**：`FC-S1-DRAFT06`、`FC-S4-BRIEF`、`FC-S5-T01-STRONG`、`FC-S5-T03-PACKAGED`、`FC-S6-PK-4WAY`。
   **证据（私有库）**：`Bruce-Yii/recruitment-agent-evidence@ab1660ad2ec9d9fceebcdf386cd41d70e4456de5`，目录 `fullchain-2027-aipm/live-run-02/`（真实报告、逐用例归因、S6 入库结果、ingested 清单、S6 DB 读回、冒烟、Host 日志、MANIFEST）。Issue #143 已回执。
   **下一轮硬前提**：① 先拿到**真实 2027 届校招 AI PM 简历池**（当前 corpus 不成立，别再拿社招简历冒充）；② 判分器改 3 处（禁词改为“内部字段名/哈希”而非常用词、verdict 先剥否定、`notMissing` 与“字段未读出”分离）；③ `start-host.ps1` 增加 `-AllowedRoots` 参数，材料根不再写死 synthetic。
+
+- **D-213（2026-11-30，总控；真实简历池迁入独立私有库 `recruitment-resumes-private`，公开仓不落 PII）**
+  **来源**：Issue #148（用户直接确认：本机简历池同时含 2027 届应届与多年经验社招 AI PM，不再人工脱敏，直接建独立私有仓库原样上传，由云端筛选分档）。**前置**：PR #147 已 MERGED（CI 5/5），`main` 同步至 `8bd6f96`。
+  **结果**：新建 **`Bruce-Yii/recruitment-resumes-private`**（`gh repo create --private`），上传前后各用 `gh api ... --jq .private` 校验 **`private=true`**、`visibility=private`。仓库内容：**77 份真实简历原样上传**（全部 PDF；talent_pool 30 / odoo_samples 17 / codex_converted 30；约 40MB，单文件最大约 3.5MB，无 >50MB 跳过项），**7 份 synthetic 夹具未上传**（非真实简历）；根目录附 `corpus-index.json`（77 条：`file_path/ext/size_bytes/sha256/pages/source_bucket/extracted_text_head(400 字)/needs_ocr/detected_years`；`needs_ocr=2`、68 条可识别年份）与 README。私有库 commit：**`8418b636d34922298fcc78fc34277ca2d7bc08c3`**。
+  **边界纪律**：真实 PII 原件只存该私有库，公开仓 `Bruce-Yii/recruitment-agent` 不落任何简历原文/个资；用户已明确授权“不脱敏原样上传”，但对象仅限私有库。Issue #148 已回执（private=true 校验结果、分项份数、commit SHA）。
+  **下一步（云端接手）**：云端按 `corpus-index.json` 挑 20–24 份覆盖「2027 届应届 + 社招 3–10 年 + 包装边界 + 脏版式/扫描件」的样本 → 本地按选中 `file_path` 走真实 S6 intake + 强判分 Live Run 03。
