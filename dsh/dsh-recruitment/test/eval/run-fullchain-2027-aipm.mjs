@@ -218,6 +218,8 @@ async function callAgentTurn(baseUrl, session, prompt, route, timeoutMs) {
       headers: {
         'content-type': 'application/json',
         'x-dsh-session': session,
+        // Host 的 agent-turn 与浏览器同源请求共用一道 CSRF 闸门：loopback 脚本也必须带这个标记，
+        // 否则每个探针都会 403 same-origin loopback request required（实测 25/25 全 403）。
         'x-recruitment-request': '1',
       },
       body: JSON.stringify({ text: prompt, context: { route } }),
@@ -339,7 +341,9 @@ async function main() {
   ]
   writeFileSync(join(args.out, 'fullchain-live-report.md'), mdLines.join('\n') + '\n', 'utf-8')
   console.log(`LIVE_DONE: ${passed}/${executed.length} passed (${skipped} skipped) -> ${args.out}`)
-  process.exit(passed === executed.length && executed.length > 0 ? 0 : 3)
+  // 不要在这里 process.exit：Windows + Node 24 下 fetch keep-alive socket 仍在关闭时会触发
+  // libuv 断言（exit code 3221226505），即使全过也会被调用方当成崩溃。设 exitCode 让进程自然退出。
+  process.exitCode = passed === executed.length && executed.length > 0 ? 0 : 3
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
