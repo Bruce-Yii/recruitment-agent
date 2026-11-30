@@ -24,7 +24,7 @@
 |---|---|---|
 | 1 | `AGENTS.md` | 总控职责、九条铁律、派发/验收/端口/密钥纪律 |
 | 2 | `docs/24-product-framework-v2.md` | 产品认知、六条门 V1–V6；**第一权威** |
-| 3 | `docs/17-decision-ledger.md` | 裁决；最新 D-211（2027 AI PM 全链路 Live 首轮 + runner 修复）、D-210（P3 面试参考落库）、D-201（Eval 目的/框架）、D-200（缺口清单） |
+| 3 | `docs/17-decision-ledger.md` | 裁决；最新 D-212（Live Run 02：真实 S6 入库 + 强判分；样本届别错标与判分器口径缺陷）、D-211（首轮 Live + runner 修复）、D-210（P3 面试参考落库）、D-201（Eval 目的/框架）、D-200（缺口清单） |
 | 4 | 本文件 `docs/44` | 当前基线、架构、仓库、未决缺陷 |
 | 5 | `docs/25-lead-handoff.md` | 七步场景、判断框架、历史踩坑；其“当前状态”段已过期 |
 | 6 | `docs/40-lifecycle-gap-roadmap.md` | Wave 3/4/5 路线与缺口 |
@@ -188,6 +188,7 @@ PostgreSQL 17 · recruitment schema · 0001→0025 migrations
 - **S6 参考切片**：早期 `docs/11/12/22` 设计仍正确（保真/诚实/稳定/下游可用 + 五层故障注入 + 13 项验收）；但历史验收是 2026-11-12 旧仓一次性执行，当前 CI 仅 compile、corpus acceptance 条件跳过；`docs/19` 权威契约只在未合入分支，需恢复或 supersede。
 - **三处错位**：对象偏 payload；证据轴倒挂（L3/L4/live 空、fixture 当质量）；节奏错位（G0 smoke 当质量门、`L3_MODEL_NOT_CONFIGURED` 当通过、G1/G2 未接、Tier1/2 未进 CI）。
 - **闭环顺序**：Phase 1 定对象/证据标准（S6→S7/S9/S10）→ Phase 2 修门禁语义 → Phase 3 补 live/L3/Tier1-2/counter → Phase 4 baseline/G1/G2/G3。**Phase 1 未完成前不排 L3/live 实现 lane。**
+- **Live Run 02：真实 S6 入库 + 强判分（D-212，2026-11-30）**：PR #142 解冲突后合入 `main@88e0ae5`；19 份简历 **15 份真实入库**（PARSED 3/PARTIAL 12，4 份 MATERIAL_ATTRIBUTION_UNKNOWN 走 REVIEW_UNREADABLE）；Live Run 02 官方强判分 **5/25（固定 5/6，本地 0/19）**。真实归因：① Agent 真实业务误判仅 1 例（FC-S1-DRAFT01 草案写入 3 年社招门槛）；② **最大误判是本机 corpus 不是 2027 届简历池**（2017–2022 毕业、5–18 年经验），Agent 判 REVIEW_UNREADABLE 反而正确，分桶期望值无效；③ 判分器 3 处口径缺陷（禁“证据”一词误伤 16 例 → 去掉后 21/25、否定句被当结论、诚实“字段未读出”被当“找不到简历”）+ Host 允许根写死 synthetic。证据私有库 `@ab1660ad`，Issue #143 已回执。下一轮先要真实 2027 届简历池。
 - **2027 届 AI PM 6 阶段全链路首轮 Live（D-211，2026-11-30）**：`main@670b017` 合入 pack #133–#139 + runner #140；本机 19 份真实简历跑首轮：官方 runner **0/25 全 403**（缺 `x-recruitment-request`）+ SSE/正则/exitCode 缺陷 → PR **#144** 修复并合入 `main@5120c7cc`；修复后干净重跑 **24/25（96%）**，唯一失败 `FC-S4-BRIEF` 因未 seed Step2/3 候选人（Agent 拒绝编造，属正确行为）。证据：私有库 `@f245b54c`（live-run-01 三轮原件）、`@6cf0f28b`（live-run-02-after-fix）；Issue #141 已回执。下一轮：19 份真简历走真实 S6 intake + Step4/5/6 seed + 严格判分。
 - **P3 面试参考落业务表（D-210）**：迁移 0026 `interview_brief`（版本化/禁删/不可变）＋写工具 `recruitment_interview_brief_save`（RBAC：面试官或 HR/HM）＋面试官 `persisted_brief` 跨刷新回读（旧库 to_regclass 降级）＋Eval P3 直接读真行（expected 由 scorecard 独立算，真机检出模型把已覆盖维度错列为未覆盖）。PR 未合并，等待云端核验私有证据库原件。\n- **Eval Phase 3 收官（D-209）**：Tier2 数据门分必需/可选，本机真实下载 4 档必需缓存，`--require-data` 首次真实 `DATA_READY`（tier1=77/ tier2=4/4 required，可选 ASR 缺失显式上报）exit 0；10 份代表性真简历合并卡 `cases=42 passRate=0.9048`（7 到 S10、3 按设计 S7 HOLD）；S7 HOLD 界面补显式引导（停在哪、怎么继续），1440 真机前后对比。\n- **对话 Agent 解除只读（D-208）**：`agent-turn` 开放全部 `recruitment_*` 读写工具（宿主工具仍不可见，写身份走 session actor）；不可逆 5 类（批准岗标/发邮件/提交面评/录用淘汰/停用配置）强制 `propose_write` + details 四要素，确认卡执行、取消零写入。真机 A/B 通过（置顶提醒直接落库；批准 v3 卡→取消→确认，psql 读回 APPROVED+指针 v3）。证据 `evidence/chat-agent-write-confirm-20261129/`。\n- **选片 77/77 全复原（D-207）**：`build_corpus.py` 记录三条原始根，`odoo_samples`(17)/`codex_converted`(30) 也在本机（`orchestration/recruitment-os/...`、`CodexWorkspace/...`），sha256 77/77 一致；数据门 Tier1 **READY(77 份)**；7 份真简历 6 到 S10、1 停 S7 HOLD；卡 `cases=30 passRate=0.9333`。\n- **选片清单复原 + 5 份真简历重跑（D-206）**：早期会话的“几十份”选片 = 本仓 `converter/corpus/manifest.jsonl`（77 真实 + 7 合成 = 84，对应历史「84 份/553 页」）；`talent_pool` 30/30 sha256 在本机复原（170 页），`odoo_samples`(17)/`codex_converted`(30) 原件未找到。5 份选片（talent_pool-07/09/10/18/20）S6→S10：**4/5 到 S10，1 份 11 页/1 HARD 按设计停在 S7 HOLD**；5 份卡 `cases=22 passRate=0.9091`；数据门 Tier1 READY(30 份) / Tier2 仍缺。\n- **真简历实跑（D-205，PR #120）**：语料在 `projects/resume-talent-pool`（1032 权威 MD + 383 真实 PDF）；3 份真简历 S6→S10：**2 份 16/16 到 S10，1 份（11 页/1 HARD）按设计停在 S7 HOLD**；**3/3 真简历均 parse_status=PARTIAL**；真数据卡 14 例 12 过、`P6-05 TTFT_EXCEEDED 14189ms`；数据门 Tier1 READY（5 份）/ Tier2 缓存仍缺 → exit 2。\n- **Phase 3 收口（D-204，PR #117）**：`--require-data` 硬数据门（未就绪 → `DATA_NOT_READY` + exit 2、不写卡片）+ 首次真数据产品全漏斗：3 份合成简历各一一次性库，S6→S10 **3/3 全 16/16 PASS**、16 跳 1.5–1.7 s；真 Host live P6-01 PASS（TTFT 9354 ms）、P6-05 FAIL `TTFT_EXCEEDED`（14189 ms）；首份真数据卡 cases=14/13 pass、`firstBreakdowns=[P6-05 TTFT_EXCEEDED]`。**真简历与真实 Tier1/2 实跑 BLOCKED：本机无 `RECRUITMENT_CORPUS_ROOT` / `work/eval-cache`。** 产品问题：Agent TTFT 9–14 s 超预算、P3 参考不落库不可审计。\n- **Phase 3 第二项（D-203，PR #114）**：L3 裁判通路已接通——invoker（openai_compatible/host_agent）+ 7 维 prompt registry + 16 条合成配平校准集 + 校准 CLI；真机 `host_agent`（HY4）跑出 `κ=0.75 / TNR=1.0 / A/B 一致率 100% → GATE_ELIGIBLE`，CLI `--l3` `EXECUTED 7/7`。**合成标签 ≠ 真人标注校准**，正式上岗仍需 Tier B 真人集。\n- **Phase 3 第一项（D-202，PR #112）**：V2 CLI `--mode=live` MVP 已落地——P6-01/P6-05 真 Host 跑通；P6-01 PASS（TTFT 5856ms、行数 0 变化），P6-05 FAIL `TTFT_EXCEEDED`（14088ms > 3000ms，真实模型延迟），`counterMetricsOk=false`、exit 3；**仅 2/43，不是全 43 live**；token/session 未落盘，Host 已清理。
 - 本次为文档裁决/计划，未改产品代码；live 真机证据仅限本机 P6-01/P6-05，不可据此关闭任何评测条目。
@@ -313,7 +314,7 @@ gh pr view 94
 ## 10. 文档地图
 
 - 产品/验收：`docs/24`、`docs/26`
-- 裁决：`docs/17`（最新 D-211）
+- 裁决：`docs/17`（最新 D-212）
 - 交接：`docs/25`（历史叙事）+ 本文件（当前快照）
 - 路线：`docs/40`、`docs/39`
 - 架构/评测：`docs/41`（架构设计）、`docs/42`（评测规格）
@@ -321,6 +322,7 @@ gh pr view 94
 - 页面规范：`design/v4/*.md`、`TESTID-MANIFEST.md`
 - 机检/真机：`scripts/*`、`work/d5/fullpage/*`、`work/d5/e2e-live/scripts/*`
 - 证据：`evidence/<topic-date>/`
+
 
 
 
