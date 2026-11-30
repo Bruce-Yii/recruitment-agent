@@ -225,3 +225,11 @@
 - [x] 面试官回读：`persisted_brief` 加法键，跨刷新稳定；旧库 `to_regclass` 降级不破坏既有 `brief/round_focus`。
 - [x] Eval P3：库里有真行即直接读取（expected 由 scorecard 独立算）；真机检出“已覆盖维度被错列为未覆盖”。
 - [ ] 人工编辑入口（UI）未做；写入来源当前 AGENT/HUMAN/SYSTEM 闭集。
+
+### Phase 3 · 2027 届 AI PM 首轮全链路 Live 实测（D-211，2026-11-30）
+
+- [x] PR #140（pack #133–#139 + Live runner）合入 main；本机 19 份真实简历抽样（4 桶 5/5/4/5）。
+- [x] 首轮实测：官方 runner **0/25 全 403**（缺 `x-recruitment-request`）+ SSE 整段 JSON、FC-S6 正则丢转义、Windows exitCode abort → **PR #144** 修复并合入 `main@5120c7cc`（带回归测试）。
+- [x] 修复后干净重跑 **24/25（96%）**；唯一失败 `FC-S4-BRIEF` = 未 seed 周明轩（探针环境缺口，Agent 拒绝编造）。
+- [ ] Step2/3 的 19 份真简历必须走真实 S6 intake→读原文→按岗标逐维初筛（当前为长度启发式假绿，PR #142 严格判分部分待 rebase 合入）。
+- [ ] Step4/5/6 固定探针前先 seed pack 里的候选人/面试/面评，否则简报与 PK 类用例评的是“环境缺失”。

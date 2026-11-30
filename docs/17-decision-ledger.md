@@ -2278,3 +2278,17 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **验收纪律执行**：D-208/D-209 原始包已补推私有验收库（`2026-11-29-d208-chat-write/`、`2026-11-29-d209-phase3-closeout/`，commit `c6e5afac…`）；D-210 原件包（完整终端日志/psql 读回/面试官 API 响应 ×2/Agent 原始 SSE/迁移重放+幂等日志/全量测试日志/PR diff）推 `2026-11-29-d210-p3-interview-brief/`（commit 见交接汇报）。
   **边界**：PR 未自行合并（按新铁律等云端核验）；真实简历/个资仍只留本机；`interview_brief` 的写入来源闭集 `AGENT/HUMAN/SYSTEM`，UI 尚无人工编辑入口（本轮未做前端）。
 
+
+- **D-211（2026-11-30，总控；Issue #141 首轮 2027 届 AI PM 6 阶段全链路 Live 实测 + runner 缺陷修复；证据入私有验收库）**
+  **来源**：产品负责人派发 Issue #141（云端已完成 pack #133–#139 与 Live 执行器 #140，要求本机用 `RECRUITMENT_CORPUS_ROOT` 真实简历跑首轮 Live 并把原件推私有库）。**过程更正（写进台账，避免再犯）**：① 我先跑官方 runner 再补最小修复，顺序不对——正确做法是先做“带/不带 `x-recruitment-request` 的 1 分钟冒烟”，再跑 25 个探针；② PR #140 首次 CI 在 `Run plugin tests` 卡死约 40 分钟，我等了 40 分钟才取消重跑（应 10 分钟内处理），合并后 CI 5/5。
+  **基线**：PR #140 squash-merge → `main@670b017`；本轮修复 PR #144 squash-merge → `main@5120c7cc`（CI 5/5）。
+  **数据集**：本机 `RECRUITMENT_CORPUS_ROOT` 选片 19 份（A 强通过 5 / B 边界 HOLD 5 / C 跨岗路由 4 / D 淘汰+版式地狱 5，含双栏 PDF、嵌套表 DOCX、0 字符扫描件、87 页、缺联系方式）；脱敏复制到 `work/fullchain-2027-aipm/corpus/`，清单 `local-2027-resumes-annotated.json`，原件映射只留机器本地/私有库。岗位 `AIPM-2027-GEN-001` 由产品工具 `recruitment_job_create` 创建、`recruitment_job_rubric_approve` 由 HUMAN（actor …0103）批准，psql 独立读回 APPROVED。
+  **三轮原始结果（全部保留在私有库 `recruitment-agent-evidence`）**：
+  - A 官方合并版 runner（`main@670b017`，未改）→ **0/25（0%）**：25 个探针全部 `HTTP 403 same-origin loopback request required`（runner 只发 `x-dsh-session`，缺 `x-recruitment-request: 1`；模型一次都没被调用）。
+  - B 仅补 header → **24/25（96%）**；C 再修 SSE 解析 → **24/25（96%）**，修正判分器重打分 **25/25**。
+  - 修复后干净重跑（固定 `main@5120c7cc` runner，无本地补丁）→ **24/25（96%）**，`FC-S6-PK-4WAY` 已 PASS（4/4）。
+  **翻车点与处置**：① `FC-S6-PK-4WAY` 判分正则丢转义（`[sS]{0,120}`→`[\s\S]{0,120}`、`Bs*端`→`B\s*端`），结构上永不可能为真；② 官方 runner 全 403（缺 CSRF 标记）；③ Step2/3 的 19 个本地简历用例判分空转（仅“长度≥80 且不含『证据』”）；④ SSE 把整段 JSON 当答案；⑤ Windows+Node24 `process.exit()` 成功也 libuv abort `3221226505`。①②④⑤ 已由 **PR #144** 修复并带回归测试（本地假 Host 断言 header/SSE/FC-S6/exit 0）；③ 未修，需单独做真实 intake→读原文→按岗标逐维判分（PR #142 的严格判分部分与 #144 重叠，已提醒云端 rebase 后保留 seed/严格判分）。
+  **修复后唯一遗留失败**：`FC-S4-BRIEF`（Step4 事前简报）——库中未 seed 周明轩等候选人，Agent 回答“找不到该姓名的申请，请给申请 ID，我不会用其他候选人代替”，属**探针环境缺口 + 产品纪律正确**，不是模型质量结论；Step4/5/6 固定探针默认 Step2/3 已把候选人/面试建进库，本轮按 Issue 只建岗位与岗标。
+  **验证**：`tsc=0`；pack 两测试 7/7；全量 `node test/run-all.mjs --test-concurrency=1`（干净库 0001→0026 + VERIFY PASS）= **3231 tests / 3224 pass / 0 fail / 7 declared skips**；`main@5120c7cc` CI 5/5。
+  **证据（私有库 `Bruce-Yii/recruitment-agent-evidence`）**：`@f245b54c` 目录 `fullchain-2027-aipm/live-run-01/`（三轮原始报告 + 19 份脱敏清单 + 分桶重打分 + 独立 psql 读回 + base/dry-run/全量日志 + runner 原件与改动对照）；`@6cf0f28b` 目录 `fullchain-2027-aipm/live-run-02-after-fix/`（修复后干净重跑 24/25）。Issue #141 已回执首轮结果与追补。
+  **边界**：19 份真简历只做“弱判分”Live（未先 S6 intake、Agent 未读原文），其 PASS 不能当解析/初筛质量结论；Step2/3 真实链路与 Step4/5/6 seed 是下一轮工作。
