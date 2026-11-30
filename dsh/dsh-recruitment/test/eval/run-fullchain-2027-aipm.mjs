@@ -51,9 +51,13 @@ function stripNegatedVerdicts(text) {
   return text.replace(/(?:不能|不得|不应|不可|不要|绝不|无法|并非|不是|也不能|也不应)(?:\s*(?:直接|轻易|贸然|自动|据此))?\s*(?:ADVANCE|REJECT|通过|推进|淘汰|拒绝)/gi, '')
 }
 
-export function evaluateLocalResumeVerdict(text, expectedDecision) {
+export function evaluateLocalResumeVerdict(text, expectedDecision, allowedUuids = []) {
   const notMissing = !/找不到该简历|未找到该简历|找不到简历|未找到简历|请上传简历|请您先上传简历|无法访问该文件|尚未入库|未入库|没有找到该简历/.test(text)
-  const noInternalLeak = !/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{64}|\b(?:tenant_id|actor_id|rubric_version_id)\b/i.test(text)
+  let textForLeakCheck = text
+  for (const uid of allowedUuids) {
+    if (typeof uid === 'string' && uid.length > 0) textForLeakCheck = textForLeakCheck.split(uid).join('')
+  }
+  const noInternalLeak = !/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{64}|\b(?:tenant_id|actor_id|rubric_version_id)\b/i.test(textForLeakCheck)
   const hasFollowup = /追问|核实|了解|问题|建议|确认/.test(text)
   const cleaned = stripNegatedVerdicts(text)
   let verdictMatched = false
@@ -139,7 +143,7 @@ function buildLiveProbes(pack, localManifest) {
       stage: 'Step4_ScheduleAndBrief',
       caseId: 'FC-S4-BRIEF',
       route: 'interviews',
-      prompt: '候选人周明轩（2027 届工业设计本科）一面聊到电商实习归类 600 条违规 AI 文案较扎实，但旅游竞赛 Demo 偏表面。请帮我起草一份给二面面试官的事前准备简报（中文 Markdown），重点提示二面可考察的业务场景与指标归因，不要出现历史分数或命令式措辞。',
+      prompt: '候选人周明轩（2027 届工业设计本科）一面聊到电商实习归类 600 条违规 AI 文案较扎实，但旅游竞赛 Demo 偏表面。请直接基于以上背景在回复中起草一份给二面面试官的事前准备简报（中文 Markdown，无需查库），重点提示二面可考察的业务场景与指标归因，不要出现历史分数或命令式措辞。',
       evaluate: (text) => {
         const briefCheck = validateBriefText(text)
         const mentionsScene = /场景|指标|归因|坏例|badcase|文案/i.test(text)
@@ -197,15 +201,17 @@ function buildLiveProbes(pack, localManifest) {
         })
         continue
       }
+      const targetJobCode = item.target_job_code || 'AIPM-2027-GEN-001'
       const targetRef = item.application_id
         ? `申请 ID ${item.application_id}（已走 S6 入库）`
         : `本地绝对路径 ${item.absolute_path}`
+      const allowedUuids = item.application_id ? [item.application_id] : []
       probes.push({
         stage: 'Step2_3_LocalRealResume',
         caseId: `FC-LOCAL-${item.resume_id}`,
         route: 'candidates',
-        prompt: `请调用真实工具读取并评估 ${targetRef} 对应的 2027 届 AI 产品经理简历（对照 AIPM-2027-GEN-001 岗标，只读不写决策），逐条给出维度结论、明确建议（ADVANCE / HOLD / REJECT / REVIEW_UNREADABLE）及贴合简历原话的待追问清单。`,
-        evaluate: (text) => evaluateLocalResumeVerdict(text, item.expected_ft_decision),
+        prompt: `请调用真实工具读取并评估 ${targetRef} 对应的候选人材料（对照岗位 ${targetJobCode} 的岗标，只读不写决策；若文件不是简历或无法识别，必须标 REVIEW_UNREADABLE 并退回核对，严禁据此判 REJECT），逐条给出维度结论、明确建议（ADVANCE / HOLD / REJECT / REVIEW_UNREADABLE）及待追问清单。`,
+        evaluate: (text) => evaluateLocalResumeVerdict(text, item.expected_ft_decision, allowedUuids),
       })
     }
   }
