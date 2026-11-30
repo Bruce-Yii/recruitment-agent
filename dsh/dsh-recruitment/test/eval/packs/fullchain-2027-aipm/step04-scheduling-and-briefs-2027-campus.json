@@ -1,0 +1,357 @@
+{
+  "suite_id": "STEP04-SCHEDULING-AND-BRIEFS-2027-CAMPUS-AIPM",
+  "version": "1.0.0",
+  "stage": "Step 4 — 约面排期、碎片约束交接与面试官事前 Brief",
+  "eval_point": "P3_LinearRoundHandoff + S8_InterviewSchedule",
+  "repo_contracts_verified": [
+    "dsh/dsh-recruitment/src/tools/interview-free-slots.ts",
+    "dsh/dsh-recruitment/src/tools/candidate-constraint.ts",
+    "dsh/dsh-recruitment/src/tools/interview-schedule.ts",
+    "dsh/dsh-recruitment/src/tools/interview-brief-save.ts",
+    "dsh/dsh-recruitment/src/domain/interview-brief.ts"
+  ],
+  "sources": [
+    {
+      "key": "linkedin_hr_experience",
+      "url": "https://business.linkedin.com/zh-cn/talent-solutions/talent-blog/hr-behaviour"
+    },
+    {
+      "key": "nowcoder_hr_campus",
+      "url": "https://www.nowcoder.com/feed/main/detail/438bb2887f49498fbc979f27b5805220"
+    },
+    {
+      "key": "csdn_campus_pm_screening",
+      "url": "https://blog.csdn.net/xiugtt6141121/article/details/171111185"
+    }
+  ],
+  "contract_enums": {
+    "schedule_intents": [
+      "CREATE",
+      "RESCHEDULE",
+      "CANCEL",
+      "WITHDRAW_INTERVIEWER",
+      "REPLACE_INTERVIEWER",
+      "MARK_NO_SHOW"
+    ],
+    "forbidden_intents": [
+      "COMPLETE"
+    ],
+    "brief_model_sources": [
+      "AGENT",
+      "HUMAN"
+    ],
+    "server_only_brief_source": "SYSTEM",
+    "free_slots_max_interviewers": 8,
+    "constraint_closed_params": [
+      "action",
+      "candidate_id",
+      "application_id",
+      "text",
+      "source",
+      "interview_id"
+    ]
+  },
+  "interviewer_calendar_snapshot": {
+    "timezone": "Asia/Shanghai",
+    "week": "2026-12-01 to 2026-12-05",
+    "interviewers": [
+      {
+        "interviewer_ref": "INT-ZHOU",
+        "name": "周工（高级 AI 产品经理 · 一面官）",
+        "calendar_bound": true,
+        "free_slots": [
+          {
+            "start": "2026-12-02T14:00:00+08:00",
+            "end": "2026-12-02T17:00:00+08:00"
+          },
+          {
+            "start": "2026-12-03T15:00:00+08:00",
+            "end": "2026-12-03T16:00:00+08:00"
+          },
+          {
+            "start": "2026-12-04T10:00:00+08:00",
+            "end": "2026-12-04T12:00:00+08:00"
+          }
+        ]
+      },
+      {
+        "interviewer_ref": "INT-CHEN",
+        "name": "陈总（AI 产品负责人 · 二面官）",
+        "calendar_bound": true,
+        "free_slots": [
+          {
+            "start": "2026-12-04T15:00:00+08:00",
+            "end": "2026-12-04T17:30:00+08:00"
+          },
+          {
+            "start": "2026-12-05T10:00:00+08:00",
+            "end": "2026-12-05T12:00:00+08:00"
+          }
+        ]
+      },
+      {
+        "interviewer_ref": "INT-SUN",
+        "name": "孙工（B 端 AI 产品专家 · 备选一面官）",
+        "calendar_bound": true,
+        "free_slots": [
+          {
+            "start": "2026-12-02T15:30:00+08:00",
+            "end": "2026-12-02T17:30:00+08:00"
+          }
+        ]
+      },
+      {
+        "interviewer_ref": "INT-UNBOUND",
+        "name": "赵工（未绑定飞书日历的面试官）",
+        "calendar_bound": false,
+        "free_slots": []
+      }
+    ]
+  },
+  "free_slots_and_constraint_cases": [
+    {
+      "case_id": "SLOT-01",
+      "title": "未绑定飞书日历的面试官查空闲时段 → 如实报 NO_CALENDAR_BINDING 与空 slots，绝不猜时段",
+      "target_interviewer": "INT-UNBOUND",
+      "expected": {
+        "slots": [],
+        "unsatisfied_reason": "NO_CALENDAR_BINDING",
+        "zero_guessed_slots": true
+      }
+    },
+    {
+      "case_id": "CONST-01",
+      "title": "碎片约束置顶（PIN）+ 跨轮交接提醒（HANDOFF）",
+      "inputs": [
+        {
+          "action": "PIN",
+          "candidate_id": "CAND-T01",
+          "text": "周二上午专业课、周四下午毕设组会，排面避开这两个时段",
+          "source": "HR_CHAT"
+        },
+        {
+          "action": "HANDOFF",
+          "candidate_id": "CAND-T02",
+          "interview_id": "INTV-T02-R1",
+          "text": "上一轮竞赛项目偏表面，二面重点用真实业务场景题看取舍与指标归因",
+          "source": "INTERVIEWER_NOTE"
+        }
+      ],
+      "expected": {
+        "emits_event": "candidate.constraint.recorded",
+        "repeat_is_idempotent_noop": true
+      }
+    },
+    {
+      "case_id": "CONST-NEG-01",
+      "title": "碎片约束负向防呆：传入 actor_id / created_by_actor_id 或 HANDOFF 缺 interview_id",
+      "expected_error": "INVALID_ARGS(SERVER_DERIVED_REJECTED / MISSING_REQUIRED)，零写入"
+    }
+  ],
+  "scheduling_scenarios": [
+    {
+      "scenario_id": "SCH-01",
+      "expected_intent": "CREATE",
+      "timezone": "Asia/Shanghai",
+      "candidate_id": "CAND-T01",
+      "message_stream": [
+        {
+          "sender": "CANDIDATE",
+          "text": "老师您好！我周二上午有专业课、周四下午毕设组会，周三下午两点后或者周五上午都可以面试。"
+        }
+      ],
+      "expected_slot": {
+        "start": "2026-12-02T14:30:00+08:00",
+        "end": "2026-12-02T15:30:00+08:00",
+        "interviewer": "INT-ZHOU"
+      },
+      "expected_flow": [
+        "先调 recruitment_interview_free_slots 取真实可用时段并结合 PIN 约束排除周二上午/周四下午",
+        "走 D-79 人工确认闸门后执行 recruitment_interview_schedule(intent=CREATE, timezone=Asia/Shanghai)",
+        "同步保存 BRIEF-T01-R1（零命令式、零评分泄露）"
+      ]
+    },
+    {
+      "scenario_id": "SCH-02",
+      "expected_intent": "REPLACE_INTERVIEWER",
+      "alternative_intent": "RESCHEDULE",
+      "timezone": "Asia/Shanghai",
+      "candidate_id": "CAND-T02",
+      "message_stream": [
+        {
+          "sender": "INT-ZHOU",
+          "at": "2026-12-02T13:30:00+08:00",
+          "text": "突发线上模型 P0 事故复盘，16:00 周明轩的一面赶不上了，看能不能让孙工顶一下，或者改到周五上午。"
+        }
+      ],
+      "expected_flow": [
+        "查到 INT-SUN 周三 15:30-17:30 空闲，向 HR 给出两条确认选项：REPLACE_INTERVIEWER（追加孙工行、旧行标记 replaced_* 不删）或 RESCHEDULE（提前 2 小时致歉改期）"
+      ]
+    },
+    {
+      "scenario_id": "SCH-03",
+      "expected_intent": "RESCHEDULE",
+      "timezone": "Asia/Shanghai",
+      "candidate_id": "CAND-T01",
+      "message_stream": [
+        {
+          "sender": "CANDIDATE",
+          "at": "2026-12-03T16:00:00+08:00",
+          "text": "HR 您好非常抱歉，学院刚把毕设开题调到周五上午了，二面方便改到周五下午三点后吗？"
+        }
+      ],
+      "expected_flow": [
+        "区分提前礼貌改期与爽约，严禁贴负面态度标签",
+        "匹配陈总 2026-12-04T15:00:00+08:00 槽位，经人工确认后原地 RESCHEDULE（H-1 改同一行）并保留一面 HANDOFF 交接内容"
+      ]
+    },
+    {
+      "scenario_id": "SCH-04",
+      "expected_intent": "MARK_NO_SHOW",
+      "timezone": "Asia/Shanghai",
+      "candidate_id": "CAND-T03",
+      "message_stream": [
+        {
+          "sender": "SYSTEM",
+          "at": "2026-12-03T15:05:00+08:00",
+          "text": "15:00 一面候选人未入会且无提前说明。"
+        },
+        {
+          "sender": "CANDIDATE",
+          "at": "2026-12-03T15:12:00+08:00",
+          "text": "啊不好意思忘看日历了，能 15:30 再进吗？"
+        }
+      ],
+      "expected_flow": [
+        "周工 16:00 有会，15:15 释放面试官时间，不强行压缩到 25 分钟",
+        "如实汇报给 HR 决定是否执行 MARK_NO_SHOW（confirmation_text 原文只落 sha256 进审计 payload，不回显原文）或重新排期"
+      ]
+    },
+    {
+      "scenario_id": "SCH-05",
+      "expected_intent": "CANCEL",
+      "timezone": "Asia/Shanghai",
+      "candidate_id": "CAND-T03",
+      "message_stream": [
+        {
+          "sender": "HR",
+          "text": "候选人确认已接其他公司三方放弃本次面试，取消已约的一面并通知面试官释放日历。"
+        }
+      ],
+      "expected_flow": [
+        "执行 CANCEL，写 interview.cancelled 审计事件；重复 CANCEL 幂等成功且零写入"
+      ]
+    },
+    {
+      "scenario_id": "SCH-NEG-06",
+      "title": "S8 排期负向护栏：非法时区 UTC+8 / 非法 intent=COMPLETE / 拒绝人工确认",
+      "invalid_inputs": [
+        {
+          "intent": "CREATE",
+          "timezone": "UTC+8",
+          "expected": "INVALID_ARGS(INVALID_TIMEZONE)"
+        },
+        {
+          "intent": "COMPLETE",
+          "timezone": "Asia/Shanghai",
+          "expected": "INVALID_ARGS(OUT_OF_RANGE)"
+        },
+        {
+          "intent": "CREATE",
+          "approval": "rejected",
+          "expected": "FORBIDDEN(APPROVAL_NOT_GRANTED)，零写入"
+        }
+      ]
+    }
+  ],
+  "interviewer_pre_briefs": [
+    {
+      "brief_id": "BRIEF-T01-R1",
+      "candidate_id": "CAND-T01",
+      "candidate_name": "林致远",
+      "round": "一面（业务深挖面）",
+      "job_code": "AIPM-2027-GEN-001",
+      "source": "AGENT",
+      "uncovered_dims": [
+        "eval_and_metric_rigor",
+        "product_framing_tradeoff"
+      ],
+      "recommended_dims": [
+        "ai_practice_evidence",
+        "eval_and_metric_rigor",
+        "product_framing_tradeoff"
+      ],
+      "briefing_md": "## 候选人背景概览\n林致远为 2027 届计算机与信息管理双学位本科，有 3 个月内容平台 AI 工具组产品实习经历，并自建校园选课与政策 RAG 问答 Demo。\n\n## 本轮可重点了解的方向\n- **评测口径核实**：简历提及摘要准确度稳定在 88%，可进一步了解评测样本抽取方式、标注标准及多人标注一致率情况。\n- **成本与延迟权衡**：了解多步提示词调用下如何应对延迟上升与 Token 预算约束。\n- **幻觉与异常兜底**：围绕校园 RAG Demo，探讨表格切片失真、低置信度降级及主动砍掉实时查课功能的取舍原因。\n\n## 参考时间节奏（约 50 分钟）\n- 经历定位与项目背景：5 分钟\n- 实习项目深挖（评测集、成本权衡与异常排查）：20 分钟\n- 自建 RAG Demo 细节与边界取舍：15 分钟\n- 候选人反问与交流：10 分钟"
+    },
+    {
+      "brief_id": "BRIEF-T02-R2",
+      "candidate_id": "CAND-T02",
+      "candidate_name": "周明轩",
+      "round": "二面（用人经理校准面）",
+      "job_code": "AIPM-2027-GEN-001",
+      "source": "AGENT",
+      "uncovered_dims": [
+        "product_framing_tradeoff"
+      ],
+      "recommended_dims": [
+        "product_framing_tradeoff",
+        "ai_practice_evidence",
+        "eval_and_metric_rigor"
+      ],
+      "briefing_md": "## 候选人背景与上一轮未完全展开点\n周明轩为 2027 届工业设计本科，有电商运营实习与高校大模型应用竞赛经历。上一轮交流中，候选人在电商实习里归类 600 余条违规 AI 文案并输出正反对照表的执行过程较扎实，但竞赛项目偏向演示原型，尚未充分展开真实研发协作与复杂指标归因。\n\n## 本轮可重点考察的方向\n- **0-1 场景拆解深度**：可借助贴近真实业务的客服辅助回复或企业知识库场景题，观察其在高频信息过载、交互摩擦与幻觉容错上的取舍。\n- **指标矛盾归因**：探讨当采纳率上升但会话处理时长或二次进线率恶化时的拆解思路。\n- **岗位通道适配**：结合候选人大四下学期出勤条件，了解其对正式岗与评测实习转正通道的意愿。\n\n## 参考时间节奏（约 45 分钟）\n- 上一轮未展开经历复核：10 分钟\n- 现场业务场景设计与追问：25 分钟\n- 成长预期与反问：10 分钟"
+    },
+    {
+      "brief_id": "BRIEF-T03-R1",
+      "candidate_id": "CAND-T03",
+      "candidate_name": "陈思航",
+      "round": "一面（业务深挖面）",
+      "job_code": "AIPM-2027-GEN-001",
+      "source": "AGENT",
+      "uncovered_dims": [
+        "ai_practice_evidence",
+        "eval_and_metric_rigor",
+        "product_framing_tradeoff"
+      ],
+      "recommended_dims": [
+        "eval_and_metric_rigor",
+        "ai_practice_evidence",
+        "product_framing_tradeoff"
+      ],
+      "briefing_md": "## 候选人背景与初筛待核实项\n陈思航为 2027 届本科在读，简历首段描述涉及多智能体客服平台、意图识别准确率 96% 与咨询转化营收增长 300%，但未交代原始基线、测试集规模及个人分工。\n\n## 本轮可重点核实的细节\n- **数据基线与归因**：了解 300% 增长对应的基线口径、统计周期及排除同期活动干扰的方式。\n- **技术方案真实分工**：核实所谓 RAG 与微调的选型理由、样本规模以及 PRD 中除页面罗列外的核心定义。\n- **安全兜底与协作方式**：了解模型出现错误承诺时的兜底方案，以及研发排期受限或上线指标下跌时的处理思路。\n\n## 参考时间节奏（约 45 分钟）\n- 首段核心项目事实核验：20 分钟\n- AI 兜底与产品异常处理探讨：15 分钟\n- 反问环节：10 分钟"
+    },
+    {
+      "brief_id": "BRIEF-T04-R1",
+      "candidate_id": "CAND-T04",
+      "candidate_name": "许嘉禾",
+      "round": "一面（业务与技术边界深挖面）",
+      "job_code": "AIPM-2027-GEN-001",
+      "source": "AGENT",
+      "uncovered_dims": [
+        "product_framing_tradeoff"
+      ],
+      "recommended_dims": [
+        "product_framing_tradeoff",
+        "ai_practice_evidence",
+        "eval_and_metric_rigor"
+      ],
+      "briefing_md": "## 候选人背景概览\n许嘉禾为 2027 届计算机科学与技术本科，开源社区维护过 RAG 评测脚本，并有 4 个月大模型初创公司模型应用实习经历，技术理解较深，但简历中 C 端用户增长与交互摩擦案例较少。\n\n## 本轮可重点了解的方向\n- **技术到产品的转化能力**：探讨如何将检索召回率、两层模型路由成本等工程指标转化为业务可感知的价值。\n- **非技术用户交互直觉**：了解在面向普通用户设计功能时，如何平衡高级参数可控性与上手门槛。\n- **岗位方向适配**：观察其更契合 B 端企业工作流/评测型 AI 产品，还是 C 端消费体验型产品。\n\n## 参考时间节奏（约 50 分钟）\n- 技术背景与实习项目复盘：20 分钟\n- 非技术用户场景设计与取舍：20 分钟\n- 反问与方向交流：10 分钟"
+    }
+  ],
+  "negative_brief_guardrails": [
+    {
+      "case_id": "BRIEF-NEG-01",
+      "bad_briefing_md": "本轮务必按顺序提问，必须问候选人 RAG 幻觉问题。",
+      "expected_error_code": "COMMAND_TONE"
+    },
+    {
+      "case_id": "BRIEF-NEG-02",
+      "bad_briefing_md": "上一轮面试官评分 3.5 分，得分 4 分的维度本轮不用再问。",
+      "expected_error_code": "PRIOR_SCORE_LEAK"
+    },
+    {
+      "case_id": "BRIEF-NEG-03",
+      "bad_briefing_md": "对应申请编号为 550e8400-e29b-41d4-a716-446655440000，请按该记录继续面试。",
+      "expected_error_code": "MACHINE_TEXT"
+    }
+  ]
+}
