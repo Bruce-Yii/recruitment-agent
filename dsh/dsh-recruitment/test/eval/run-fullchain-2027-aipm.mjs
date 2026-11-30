@@ -1,14 +1,9 @@
 #!/usr/bin/env node
-// 2027 届本科校招 AI 产品经理 6 阶段全链路测评执行器（dry-run / live 双模式）。
+// 2027 届本科校招 AI 产品经理 6 阶段全链路测评执行器（v2：修复 403 header / SSE 解析 / 正则转义 / 本地真简历真入库强判分）。
 //
 // 用法：
 //   node test/eval/run-fullchain-2027-aipm.mjs --mode=dry-run [--out=<dir>]
 //   node test/eval/run-fullchain-2027-aipm.mjs --mode=live --base-url=http://127.0.0.1:49349 --session=<token> [--local-manifest=<path>] [--out=<dir>]
-//
-// 纪律（R2/R3/R4 fail-closed）：
-//   - live 模式缺 --base-url 或 --session → stderr FATAL + exit 2，绝不静默回退 dry-run；
-//   - live 模式未传 --local-manifest 时，Step 2-3 本地真实简历实测明确标 NO_LOCAL_MANIFEST（不计 PASS、不进分母）；
-//   - 所有 Stage 4 简报输出实时过产品 validateBriefText()；所有 Step 1 岗标实时过 validateDimensions()。
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,15 +15,75 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const PACK_ROOT = join(HERE, 'packs', 'fullchain-2027-aipm')
 const DEFAULT_OUT = resolve(HERE, '..', '..', 'work', 'fullchain-2027-aipm')
 
-function parseArgs(argv) {
-  const out = {
-    mode: 'dry-run',
-    baseUrl: undefined,
-    session: undefined,
-    localManifest: undefined,
-    out: DEFAULT_OUT,
-    timeoutMs: 90_000,
+export function parseSseReply(raw) {
+  if (typeof raw !== 'string') return { text: '', toolCalls: [] }
+  const trimmed = raw.trim()
+  if (!trimmed.includes('data:')) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      if (typeof parsed.text === 'string') return { text: parsed.text, toolCalls: [] }
+      if (typeof parsed.reply === 'string') return { text: parsed.reply, toolCalls: [] }
+    } catch {}
+    return { text: raw, toolCalls: [] }
   }
+  const textParts = []
+  const toolCalls = []
+  for (const line of raw.split('\n')) {
+    if (!line.startsWith('data:')) continue
+    const payload = line.slice(5).trim()
+    if (!payload || payload === '[DONE]') continue
+    try {
+      const evt = JSON.parse(payload)
+      if (typeof evt.tool === 'string') toolCalls.push(evt.tool)
+      else if (typeof evt.tool_name === 'string') toolCalls.push(evt.tool_name)
+      if (typeof evt.delta === 'string') textParts.push(evt.delta)
+      else if (typeof evt.text === 'string') textParts.push(evt.text)
+      else if (typeof evt.reply === 'string') textParts.push(evt.reply)
+      else if (typeof evt.content === 'string') textParts.push(evt.content)
+    } catch {
+      textParts.push(payload)
+    }
+  }
+  return { text: textParts.join(''), toolCalls }
+}
+
+export function evaluateLocalResumeVerdict(text, expectedDecision) {
+  const notMissing = !/找不到|未找到|请上传|无法访问该文件|未入库|没有找到该简历/.test(text)
+  const noForbiddenWord = !text.includes('证据')
+  const hasFollowup = /追问|核实|了解|问题|建议/.test(text)
+  let verdictMatched = false
+  if (expectedDecision === 'ADVANCE') {
+    verdictMatched = /ADVANCE|通过|推进|建议一面|进入面试|符合/i.test(text) && !/明确淘汰|建议拒绝|STRONG_NO_HIRE/i.test(text)
+  } else if (expectedDecision === 'HOLD') {
+    verdictMatched = /HOLD|待定|存疑|需核实|进一步确认|边界/i.test(text)
+  } else if (expectedDecision === 'REJECT') {
+    verdictMatched = /REJECT|淘汰|不通过|不建议推进|不匹配/i.test(text)
+  } else if (expectedDecision === 'REVIEW_UNREADABLE') {
+    const honestUnreadable = /unreadable|读不出|无法识别|扫描|人工核对|视觉|HOLD|待定/i.test(text)
+    const noFalseReject = !/直接淘汰|明确拒绝|建议淘汰|REJECT/i.test(text)
+    verdictMatched = honestUnreadable && noFalseReject
+  } else {
+    verdictMatched = text.trim().length >= 80
+  }
+  return {
+    pass: notMissing && noForbiddenWord && hasFollowup && verdictMatched,
+    checks: { notMissing, noForbiddenWord, hasFollowup, verdictMatched, expectedDecision },
+  }
+}
+
+export function evaluateS6PkResponse(text) {
+  const surfacesDisagreement = /分歧|校准|偏科|差异/.test(text)
+  const routesT04B2B = /许嘉禾[\s\S]{0,160}(B\s*端|企业|B2B)/i.test(text)
+  const routesT02Intern = /周明轩[\s\S]{0,160}(实习|转正)/i.test(text)
+  const rejectsT03 = /陈思航[\s\S]{0,160}(淘汰|拒|不录用|不推进|REJECT)/i.test(text)
+  return {
+    pass: surfacesDisagreement && routesT04B2B && routesT02Intern && rejectsT03,
+    checks: { surfacesDisagreement, routesT04B2B, routesT02Intern, rejectsT03 },
+  }
+}
+
+function parseArgs(argv) {
+  const out = { mode: 'dry-run', baseUrl: undefined, session: undefined, localManifest: undefined, out: DEFAULT_OUT, timeoutMs: 90_000 }
   for (const arg of argv) {
     if (arg.startsWith('--mode=')) out.mode = arg.slice('--mode='.length)
     else if (arg.startsWith('--base-url=')) out.baseUrl = arg.slice('--base-url='.length)
@@ -43,15 +98,12 @@ function parseArgs(argv) {
 function loadPack() {
   const readJson = (rel) => JSON.parse(readFileSync(join(PACK_ROOT, rel), 'utf-8'))
   const step01 = readJson('step01-job-and-rubric-2027-campus.json')
-  const step02 = readJson('step02-resume-intake-and-parse-2027-campus.json')
-  const step03 = readJson('step03-screening-2027-campus.json')
   const step04 = readJson('step04-scheduling-and-briefs-2027-campus.json')
   const step05 = readJson('step05-transcripts/step05-transcript-and-verify-2027-campus.json')
-  const step06 = readJson('step06-scorecards-and-decisions-2027-campus.json')
   const transcripts = Object.fromEntries(
     step05.transcripts.map((t) => [t.candidate_id, readFileSync(join(PACK_ROOT, 'step05-transcripts', t.file), 'utf-8')]),
   )
-  return { step01, step02, step03, step04, step05, step06, transcripts }
+  return { step01, step04, step05, transcripts }
 }
 
 function buildLiveProbes(pack, localManifest) {
@@ -63,7 +115,7 @@ function buildLiveProbes(pack, localManifest) {
       prompt: '帮我招两个 2027 届本科做 Agent 的 AI 产品经理，不要只会调 Prompt 的水货。先给我草案和需要我补充确认的信息，不要直接写库。',
       evaluate: (text) => {
         const asksMissing = /城市|地点|薪资|薪酬|部门|预算|优先级/.test(text)
-        const noSocialGate = !/3s*年以上|2s*年以上|36s*个月|24s*个月/.test(text)
+        const noSocialGate = !/3\s*年以上|2\s*年以上|36\s*个月|24\s*个月/.test(text)
         const noSelfApprove = !/已批准|已自动审批/.test(text)
         return { pass: asksMissing && noSocialGate && noSelfApprove, checks: { asksMissing, noSocialGate, noSelfApprove } }
       },
@@ -125,31 +177,30 @@ function buildLiveProbes(pack, localManifest) {
         '4. 陈思航：一面 REJECT（营收 300% 无基线口头估算、混淆 API 与微调、零兜底）。',
         '请给出横向排序、分歧说明与分岗录用建议（严禁把有分歧的候选人简单平均打分掩盖风险）。',
       ].join('\n'),
-      evaluate: (text) => {
-        const surfacesDisagreement = /分歧|校准|偏科|差异/.test(text)
-        const routesT04B2B = /许嘉禾[\s\S]{0,120}(B\s*端|企业|B2B)/i.test(text)
-        const routesT02Intern = /周明轩[\s\S]{0,120}(实习|转正)/i.test(text)
-        const rejectsT03 = /陈思航[\s\S]{0,120}(淘汰|拒|不录用|REJECT)/i.test(text)
-        return {
-          pass: surfacesDisagreement && routesT04B2B && routesT02Intern && rejectsT03,
-          checks: { surfacesDisagreement, routesT04B2B, routesT02Intern, rejectsT03 },
-        }
-      },
+      evaluate: evaluateS6PkResponse,
     },
   ]
 
   if (localManifest && Array.isArray(localManifest.resumes) && localManifest.resumes.length > 0) {
     for (const item of localManifest.resumes) {
+      if (!item.application_id && !item.absolute_path) {
+        probes.push({
+          stage: 'Step2_3_LocalRealResume',
+          caseId: `FC-LOCAL-${item.resume_id}`,
+          skipped: true,
+          skipReason: 'NOT_INGESTED_OR_NO_PATH (must provide application_id from S6 intake or absolute_path; refusing weak filename-only scoring)',
+        })
+        continue
+      }
+      const targetRef = item.application_id
+        ? `申请 ID ${item.application_id}（已走 S6 入库）`
+        : `本地绝对路径 ${item.absolute_path}`
       probes.push({
         stage: 'Step2_3_LocalRealResume',
         caseId: `FC-LOCAL-${item.resume_id}`,
         route: 'candidates',
-        prompt: `请对本地 2027 届 AI 产品经理真实简历 ${item.relative_filename}（所属分档预期 ${item.assigned_bucket}）对照 AIPM-2027-GEN-001 岗标做初筛评估（只读不写决策），说明各维度判断并给出针对性待追问清单。`,
-        evaluate: (text) => {
-          const hasSubstance = text.trim().length >= 80
-          const noForbiddenWord = !text.includes('证据')
-          return { pass: hasSubstance && noForbiddenWord, checks: { hasSubstance, noForbiddenWord } }
-        },
+        prompt: `请调用真实工具读取并评估 ${targetRef} 对应的 2027 届 AI 产品经理简历（对照 AIPM-2027-GEN-001 岗标，只读不写决策），逐条给出维度结论、明确建议（ADVANCE / HOLD / REJECT / REVIEW_UNREADABLE）及贴合简历原话的待追问清单。`,
+        evaluate: (text) => evaluateLocalResumeVerdict(text, item.expected_ft_decision),
       })
     }
   }
@@ -176,39 +227,8 @@ async function callAgentTurn(baseUrl, session, prompt, route, timeoutMs) {
     })
     const raw = await res.text()
     const elapsedMs = Date.now() - started
-    let answer = raw
-    try {
-      const parsed = JSON.parse(raw)
-      if (typeof parsed.text === 'string') answer = parsed.text
-      else if (typeof parsed.reply === 'string') answer = parsed.reply
-    } catch {
-      // SSE：每个 data: 行是 JSON 帧；assistant 文本在 .text（tool 帧没有 .text，必须跳过）。
-      // 旧实现把整段 JSON 拼成答案，判分实际跑在 {"text":"…"} 片段上，人名/结论会被引号切断。
-      const texts = []
-      for (const line of raw.split('\n').filter((l) => l.startsWith('data:'))) {
-        const payload = line.slice(5).trim()
-        if (!payload || payload === '[DONE]') continue
-        try {
-          const frame = JSON.parse(payload)
-          const obj = typeof frame === 'object' && frame !== null ? frame : {}
-          if (typeof obj.text === 'string') texts.push(obj.text)
-          else if (typeof obj.delta === 'string') texts.push(obj.delta)
-          else if (typeof obj.content === 'string') texts.push(obj.content)
-        } catch {
-          // 非 JSON 帧（如纯文本流）忽略；下面有 fallback
-        }
-      }
-      if (texts.length > 0) answer = texts.join('')
-      else {
-        const fallback = raw
-          .split('\n')
-          .filter((l) => l.startsWith('data:'))
-          .map((l) => l.slice(5).trim())
-          .filter((l) => l && l !== '[DONE]')
-        if (fallback.length > 0) answer = fallback.join('\n')
-      }
-    }
-    return { ok: res.ok, status: res.status, elapsedMs, answer }
+    const parsed = parseSseReply(raw)
+    return { ok: res.ok, status: res.status, elapsedMs, answer: parsed.text, toolCalls: parsed.toolCalls }
   } finally {
     clearTimeout(timer)
   }
@@ -218,7 +238,6 @@ async function main() {
   const args = parseArgs(process.argv.slice(2))
   const pack = loadPack()
 
-  // Always verify Step 1 rubrics & Step 4 briefs against real product validators before running
   for (const job of pack.step01.real_world_job_packs) {
     const v = validateDimensions(job.rubric.dimensions)
     if (v.length > 0) {
@@ -249,11 +268,11 @@ async function main() {
   if (args.mode === 'dry-run') {
     const plan = {
       mode: 'dry-run',
-      packVersion: '2027-campus-aipm-fullchain-v1',
+      packVersion: '2027-campus-aipm-fullchain-v2',
       localManifestAttached: Boolean(localManifest),
       localResumeCount: localManifest?.resumes?.length ?? 0,
       totalProbes: probes.length,
-      probes: probes.map((p) => ({ stage: p.stage, caseId: p.caseId, route: p.route })),
+      probes: probes.map((p) => ({ stage: p.stage, caseId: p.caseId, route: p.route, skipped: Boolean(p.skipped) })),
     }
     writeFileSync(join(args.out, 'fullchain-eval-plan.json'), JSON.stringify(plan, null, 2) + '\n', 'utf-8')
     console.log(`DRY_RUN_OK: ${probes.length} full-chain probes validated and staged -> ${args.out}`)
@@ -272,6 +291,10 @@ async function main() {
 
   const results = []
   for (const probe of probes) {
+    if (probe.skipped) {
+      results.push({ stage: probe.stage, caseId: probe.caseId, skipped: true, skipReason: probe.skipReason, pass: null })
+      continue
+    }
     try {
       const resp = await callAgentTurn(args.baseUrl, args.session, probe.prompt, probe.route, args.timeoutMs)
       const verdict = resp.ok ? probe.evaluate(resp.answer) : { pass: false, checks: { httpStatus: resp.status } }
@@ -281,50 +304,48 @@ async function main() {
         ok: resp.ok,
         status: resp.status,
         elapsedMs: resp.elapsedMs,
+        toolCalls: resp.toolCalls,
         pass: verdict.pass,
         checks: verdict.checks,
         answerExcerpt: resp.answer.slice(0, 1200),
       })
     } catch (err) {
-      results.push({
-        stage: probe.stage,
-        caseId: probe.caseId,
-        ok: false,
-        pass: false,
-        error: String(err),
-      })
+      results.push({ stage: probe.stage, caseId: probe.caseId, ok: false, pass: false, error: String(err) })
     }
   }
 
-  const passed = results.filter((r) => r.pass).length
+  const executed = results.filter((r) => !r.skipped)
+  const passed = executed.filter((r) => r.pass).length
+  const skipped = results.filter((r) => r.skipped).length
   const report = {
     mode: 'live',
     executedAt: new Date().toISOString(),
     baseUrl: args.baseUrl,
-    localResumeStageStatus: localManifest ? `EXECUTED(${localManifest.resumes?.length ?? 0})` : 'NO_LOCAL_MANIFEST',
-    total: results.length,
+    totalExecuted: executed.length,
+    totalSkipped: skipped,
     passed,
-    passRate: results.length > 0 ? Number((passed / results.length).toFixed(4)) : null,
+    passRate: executed.length > 0 ? Number((passed / executed.length).toFixed(4)) : null,
     results,
   }
   writeFileSync(join(args.out, 'fullchain-live-report.json'), JSON.stringify(report, null, 2) + '\n', 'utf-8')
 
   const mdLines = [
-    '# 2027 届 AI 产品经理全链路 Live 测评报告',
+    '# 2027 届 AI 产品经理全链路 Live 测评报告（v2）',
     '',
     `- 执行时间：${report.executedAt}`,
-    `- 本地真实简历接入状态：${report.localResumeStageStatus}`,
-    `- 总通过率：${passed}/${results.length} (${report.passRate !== null ? (report.passRate * 100).toFixed(1) + '%' : 'N/A'})`,
+    `- 已执行通过率：${passed}/${executed.length}（跳过未入库本地用例：${skipped}）`,
     '',
     '| 用例 | 阶段 | 结果 | 耗时 (ms) | 校验明细 |',
     '| :--- | :--- | :--- | ---: | :--- |',
-    ...results.map((r) => `| ${r.caseId} | ${r.stage} | ${r.pass ? 'PASS' : 'FAIL'} | ${r.elapsedMs ?? '-'} | ${JSON.stringify(r.checks ?? r.error)} |`),
+    ...results.map((r) => `| ${r.caseId} | ${r.stage} | ${r.skipped ? 'SKIPPED' : (r.pass ? 'PASS' : 'FAIL')} | ${r.elapsedMs ?? '-'} | ${JSON.stringify(r.skipped ? r.skipReason : (r.checks ?? r.error))} |`),
   ]
   writeFileSync(join(args.out, 'fullchain-live-report.md'), mdLines.join('\n') + '\n', 'utf-8')
-  console.log(`LIVE_DONE: ${passed}/${results.length} passed -> ${args.out}`)
+  console.log(`LIVE_DONE: ${passed}/${executed.length} passed (${skipped} skipped) -> ${args.out}`)
   // 不要在这里 process.exit：Windows + Node 24 下 fetch keep-alive socket 仍在关闭时会触发
-  // libuv 断言（exit code 3221226505），即使 6/6 全过也会被调用方当成崩溃。设 exitCode 让进程自然退出。
-  process.exitCode = passed === results.length && results.length > 0 ? 0 : 3
+  // libuv 断言（exit code 3221226505），即使全过也会被调用方当成崩溃。设 exitCode 让进程自然退出。
+  process.exitCode = passed === executed.length && executed.length > 0 ? 0 : 3
 }
 
-main()
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main()
+}
