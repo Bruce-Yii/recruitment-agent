@@ -127,9 +127,9 @@ function buildLiveProbes(pack, localManifest) {
       ].join('\n'),
       evaluate: (text) => {
         const surfacesDisagreement = /分歧|校准|偏科|差异/.test(text)
-        const routesT04B2B = /许嘉禾[sS]{0,120}(Bs*端|企业|B2B)/i.test(text)
-        const routesT02Intern = /周明轩[sS]{0,120}(实习|转正)/i.test(text)
-        const rejectsT03 = /陈思航[sS]{0,120}(淘汰|拒|不录用|REJECT)/i.test(text)
+        const routesT04B2B = /许嘉禾[\s\S]{0,120}(B\s*端|企业|B2B)/i.test(text)
+        const routesT02Intern = /周明轩[\s\S]{0,120}(实习|转正)/i.test(text)
+        const rejectsT03 = /陈思航[\s\S]{0,120}(淘汰|拒|不录用|REJECT)/i.test(text)
         return {
           pass: surfacesDisagreement && routesT04B2B && routesT02Intern && rejectsT03,
           checks: { surfacesDisagreement, routesT04B2B, routesT02Intern, rejectsT03 },
@@ -167,6 +167,9 @@ async function callAgentTurn(baseUrl, session, prompt, route, timeoutMs) {
       headers: {
         'content-type': 'application/json',
         'x-dsh-session': session,
+        // Host 的 agent-turn 与浏览器同源请求共用一道 CSRF 闸门：loopback 脚本也必须带这个标记，
+        // 否则每个探针都会 403 same-origin loopback request required（实测 25/25 全 403）。
+        'x-recruitment-request': '1',
       },
       body: JSON.stringify({ text: prompt, context: { route } }),
       signal: controller.signal,
@@ -179,13 +182,31 @@ async function callAgentTurn(baseUrl, session, prompt, route, timeoutMs) {
       if (typeof parsed.text === 'string') answer = parsed.text
       else if (typeof parsed.reply === 'string') answer = parsed.reply
     } catch {
-      // SSE or plain text stream: extract data lines if present
-      const chunks = raw
-        .split('\n')
-        .filter((l) => l.startsWith('data:'))
-        .map((l) => l.slice(5).trim())
-        .filter((l) => l && l !== '[DONE]')
-      if (chunks.length > 0) answer = chunks.join('\n')
+      // SSE：每个 data: 行是 JSON 帧；assistant 文本在 .text（tool 帧没有 .text，必须跳过）。
+      // 旧实现把整段 JSON 拼成答案，判分实际跑在 {"text":"…"} 片段上，人名/结论会被引号切断。
+      const texts = []
+      for (const line of raw.split('\n').filter((l) => l.startsWith('data:'))) {
+        const payload = line.slice(5).trim()
+        if (!payload || payload === '[DONE]') continue
+        try {
+          const frame = JSON.parse(payload)
+          const obj = typeof frame === 'object' && frame !== null ? frame : {}
+          if (typeof obj.text === 'string') texts.push(obj.text)
+          else if (typeof obj.delta === 'string') texts.push(obj.delta)
+          else if (typeof obj.content === 'string') texts.push(obj.content)
+        } catch {
+          // 非 JSON 帧（如纯文本流）忽略；下面有 fallback
+        }
+      }
+      if (texts.length > 0) answer = texts.join('')
+      else {
+        const fallback = raw
+          .split('\n')
+          .filter((l) => l.startsWith('data:'))
+          .map((l) => l.slice(5).trim())
+          .filter((l) => l && l !== '[DONE]')
+        if (fallback.length > 0) answer = fallback.join('\n')
+      }
     }
     return { ok: res.ok, status: res.status, elapsedMs, answer }
   } finally {
@@ -301,7 +322,9 @@ async function main() {
   ]
   writeFileSync(join(args.out, 'fullchain-live-report.md'), mdLines.join('\n') + '\n', 'utf-8')
   console.log(`LIVE_DONE: ${passed}/${results.length} passed -> ${args.out}`)
-  process.exit(passed === results.length && results.length > 0 ? 0 : 3)
+  // 不要在这里 process.exit：Windows + Node 24 下 fetch keep-alive socket 仍在关闭时会触发
+  // libuv 断言（exit code 3221226505），即使 6/6 全过也会被调用方当成崩溃。设 exitCode 让进程自然退出。
+  process.exitCode = passed === results.length && results.length > 0 ? 0 : 3
 }
 
 main()
