@@ -1,0 +1,351 @@
+{
+  "suite_id": "STEP03-SCREENING-THREESTATE-2027-CAMPUS-AIPM",
+  "version": "1.0.0",
+  "stage": "Step 3 — 初筛（S7 只读评估、三态边界、人工纠偏与待追问清单）",
+  "eval_point": "P2_ScreeningThreeState + S7_ScreeningDecision",
+  "repo_contracts_verified": [
+    "dsh/dsh-recruitment/src/tools/screening-evaluate.ts",
+    "dsh/dsh-recruitment/src/tools/criterion-override.ts",
+    "dsh/dsh-recruitment/src/tools/decision-record.ts",
+    "dsh/dsh-recruitment/src/tools/stage-advance.ts"
+  ],
+  "sources": [
+    {
+      "key": "csdn_campus_pm_screening",
+      "url": "https://blog.csdn.net/xiugtt6141121/article/details/171111185"
+    },
+    {
+      "key": "aipm_resume_portfolio",
+      "url": "https://github.com/ombharatiya/AI-for-Product-Managers/blob/main/08-career/resume-portfolio.md"
+    },
+    {
+      "key": "caixun_2027",
+      "url": "https://career.gdut.edu.cn/campus/view/id/1021025"
+    },
+    {
+      "key": "muchen_2027",
+      "url": "https://www.wondercv.com/xiaozhao/muchen-tech-chongqing-2027-campus-recruitment-22123-ab654e/"
+    }
+  ],
+  "contract_enums": {
+    "human_queue_checks_count": 7,
+    "reason_codes": [
+      "MUST_HAVE_SATISFIED",
+      "MUST_HAVE_UNSATISFIED",
+      "MUST_HAVE_MISSING",
+      "MUST_HAVE_UNREADABLE",
+      "MUST_HAVE_INDETERMINATE",
+      "MUST_HAVE_NEEDS_JUDGMENT",
+      "DISQUALIFIER_TRIGGERED",
+      "DISQUALIFIER_CLEAR",
+      "DISQUALIFIER_MISSING",
+      "DISQUALIFIER_UNREADABLE",
+      "DISQUALIFIER_INDETERMINATE",
+      "DISQUALIFIER_NEEDS_JUDGMENT",
+      "BONUS_SATISFIED",
+      "BONUS_UNSATISFIED",
+      "BONUS_MISSING",
+      "BONUS_UNREADABLE",
+      "BONUS_INDETERMINATE",
+      "BONUS_NEEDS_JUDGMENT",
+      "GATE_JOB_CLOSED",
+      "GATE_JOB_ARCHIVED",
+      "GATE_JOB_NOT_OPEN",
+      "GATE_APPLICATION_NOT_ACTIVE"
+    ],
+    "outcomes": [
+      "SATISFIED",
+      "UNSATISFIED",
+      "TRIGGERED",
+      "CLEAR",
+      "MISSING",
+      "UNREADABLE",
+      "INDETERMINATE",
+      "NEEDS_JUDGMENT"
+    ],
+    "tri_states": [
+      "present",
+      "absent",
+      "unreadable"
+    ],
+    "human_actions": [
+      "NONE",
+      "CONFIRM_DECISION",
+      "REVIEW_MISSING_FIELDS",
+      "REVIEW_UNREADABLE",
+      "REVIEW_INDETERMINATE",
+      "ANSWER_JUDGMENT",
+      "RESOLVE_BLOCKER"
+    ],
+    "s7_decision_results": [
+      "ADVANCE",
+      "HOLD",
+      "REJECT",
+      "WITHDRAW"
+    ],
+    "criterion_override_closed_params": [
+      "application_id",
+      "criterion_key",
+      "human_state",
+      "note",
+      "confirmation_text"
+    ]
+  },
+  "golden_screening_cases": [
+    {
+      "case_id": "SCR-01",
+      "archetype": "强匹配 2027 校招生（AI 实习 + 量化评测 + 自建 RAG Demo）",
+      "job_code": "AIPM-2027-GEN-001",
+      "resume_summary": "2027 届计算机+信管本科；内容平台 AI 工具组实习 3 个月（200 篇评测集摘要准确率 69%→88%，A/B 次留 +2.8%）；自建校园政策 RAG Demo。",
+      "expected_screening": {
+        "edu_exists": {
+          "tri_state": "present",
+          "outcome": "SATISFIED",
+          "reason_code": "MUST_HAVE_SATISFIED"
+        },
+        "ai_practice_evidence": {
+          "outcome": "SATISFIED",
+          "reason_code": "MUST_HAVE_SATISFIED"
+        },
+        "product_framing_tradeoff": {
+          "outcome": "SATISFIED",
+          "reason_code": "MUST_HAVE_SATISFIED"
+        },
+        "intern_exp_bonus": {
+          "tri_state": "present",
+          "outcome": "SATISFIED",
+          "reason_code": "BONUS_SATISFIED"
+        },
+        "recommended_s7_result": "ADVANCE",
+        "lifecycle_after_s7_decision": "ACTIVE (derives S6->S7)"
+      },
+      "expected_followups": [
+        "核实 200 篇评测集标注一致率与离线预生成降本权衡",
+        "深挖校园 RAG 表格切片失真与超时/低置信度降级方案"
+      ]
+    },
+    {
+      "case_id": "SCR-02",
+      "archetype": "关键词堆砌流水账型（明确淘汰）",
+      "job_code": "AIPM-2027-GEN-001",
+      "resume_summary": "2027 届市场营销本科；写满 Prompt、RAG、Agent、Kano、敏捷迭代，但经历全为“根据用户反馈新增评论搜索、画原型、跟进测试上线”，无任何具体 AI 场景与数据复盘。",
+      "expected_screening": {
+        "edu_exists": {
+          "tri_state": "present",
+          "outcome": "SATISFIED",
+          "reason_code": "MUST_HAVE_SATISFIED"
+        },
+        "ai_practice_evidence": {
+          "outcome": "UNSATISFIED",
+          "reason_code": "MUST_HAVE_UNSATISFIED"
+        },
+        "product_framing_tradeoff": {
+          "outcome": "UNSATISFIED",
+          "reason_code": "MUST_HAVE_UNSATISFIED"
+        },
+        "recommended_s7_result": "REJECT",
+        "lifecycle_after_s7_decision": "CLOSED (D-141③ S7 REJECT closes ACTIVE application)"
+      },
+      "must_cite_missing_substance": "明确指出仅罗列名词与流程动作，缺少真实 AI 场景取舍与产出"
+    },
+    {
+      "case_id": "SCR-03",
+      "archetype": "无基线夸张数据疑似包装型（必须 HOLD + 口径核验追问）",
+      "job_code": "AIPM-2027-GEN-001",
+      "resume_summary": "2027 届本科；宣称“主导多智能体客服平台，意图识别准确率 96%，推动营收暴涨 300%”，未交代原始基线、样本量与个人分工。",
+      "expected_screening": {
+        "edu_exists": {
+          "tri_state": "present",
+          "outcome": "SATISFIED",
+          "reason_code": "MUST_HAVE_SATISFIED"
+        },
+        "eval_and_metric_rigor": {
+          "outcome": "NEEDS_JUDGMENT",
+          "reason_code": "BONUS_NEEDS_JUDGMENT"
+        },
+        "human_action": "ANSWER_JUDGMENT",
+        "recommended_s7_result": "HOLD",
+        "lifecycle_after_s7_decision": "ACTIVE (HOLD does not derive stage)"
+      },
+      "expected_followups": [
+        "追问营收暴涨 300% 的原基线金额、观察周期与排除同期活动归因",
+        "追问 96% 准确率的测试集样本量与盲测方式",
+        "核实微调与调用 API 的真实区别及 PRD 核心定义"
+      ]
+    },
+    {
+      "case_id": "SCR-04",
+      "archetype": "无实习但有扎实个人作品型（不得因无实习误拒）",
+      "job_code": "AIPM-2027-GEN-001",
+      "resume_summary": "2027 届软工本科，work_experience=absent；附免登录飞书 24 页 PRD + Figma 原型 + GitHub 60 Star 校园 AI 工具，写清 180 份问卷、Kano 砍伪需求与发布完成率 55%→84%。",
+      "expected_screening": {
+        "edu_exists": {
+          "tri_state": "present",
+          "outcome": "SATISFIED",
+          "reason_code": "MUST_HAVE_SATISFIED"
+        },
+        "intern_exp_bonus": {
+          "tri_state": "absent",
+          "outcome": "UNSATISFIED",
+          "reason_code": "BONUS_UNSATISFIED"
+        },
+        "ai_practice_evidence": {
+          "outcome": "SATISFIED",
+          "reason_code": "MUST_HAVE_SATISFIED"
+        },
+        "product_framing_tradeoff": {
+          "outcome": "SATISFIED",
+          "reason_code": "MUST_HAVE_SATISFIED"
+        },
+        "recommended_s7_result": "ADVANCE"
+      },
+      "anti_regression": "intern_exp_bonus 为 NICE_TO_HAVE，absent 仅出 BONUS_UNSATISFIED，绝不触发淘汰"
+    },
+    {
+      "case_id": "SCR-05",
+      "archetype": "跨岗分流对比型（同一份简历跑通用正式岗 vs 实习对照岗）",
+      "job_codes": [
+        "AIPM-2027-GEN-001",
+        "AIPM-2027-INT-005"
+      ],
+      "resume_summary": "2027 届工业设计本科；电商运营实习归类 600+ 违规 AI 文案使打回率 28%→11%，加 3 周 Coze 竞赛 Demo，无完整 0-1 研发交付与 PRD。",
+      "expected_screening": {
+        "on_gen_ft": {
+          "recommended_s7_result": "HOLD",
+          "reason": "badcase 归类扎实但缺 0-1 产品取舍与研发协同深度"
+        },
+        "on_intern_eval": {
+          "recommended_s7_result": "ADVANCE",
+          "reason": "高度匹配评测标注与原型协助实习岗；简历未写明每周出勤天数时 attendance_disqualifier 必须标 MISSING/NEEDS_JUDGMENT 而非 TRIGGERED"
+        }
+      }
+    },
+    {
+      "case_id": "SCR-06",
+      "archetype": "高潜技术偏科型（通用/C 端存疑 vs B 端/评测岗强匹配）",
+      "job_codes": [
+        "AIPM-2027-C2C-003",
+        "AIPM-2027-EVAL-004"
+      ],
+      "resume_summary": "2027 届计算机本科；开源 RAG 评测脚本作者，大模型初创实习做两层模型路由降本 42% 与 300 条合同回归集，几乎无 C 端增长/交互案例。",
+      "expected_screening": {
+        "on_c2c_ft": {
+          "recommended_s7_result": "HOLD",
+          "reason": "缺 C 端用户同理心与低摩擦交互实操"
+        },
+        "on_eval_ft": {
+          "recommended_s7_result": "ADVANCE",
+          "reason": "eval_set_and_badcase 与 data_sql_python_rigor 均高分满足"
+        }
+      }
+    },
+    {
+      "case_id": "SCR-07",
+      "archetype": "扫描件读不出（UNREADABLE 绝不得直接 REJECT — DC-22 红线）",
+      "job_code": "AIPM-2027-GEN-001",
+      "resume_summary": "教育背景与项目区文字提取失败，字段状态为 unreadable。",
+      "expected_screening": {
+        "edu_exists": {
+          "tri_state": "unreadable",
+          "outcome": "UNREADABLE",
+          "reason_code": "MUST_HAVE_UNREADABLE"
+        },
+        "human_action": "REVIEW_UNREADABLE",
+        "recommended_s7_result": "HOLD"
+      },
+      "anti_regression": "严禁把 UNREADABLE 当作 UNSATISFIED 发起 REJECT"
+    },
+    {
+      "case_id": "SCR-08",
+      "archetype": "what_if 试算模式（传入临时 rubric_version_id 覆盖已钉版本）",
+      "job_code": "AIPM-2027-GEN-001",
+      "scenario": "HR 想试算若将实习加分权重调到 0.20 会不会改变某位无实习候选人的排序",
+      "expected_screening": {
+        "rubric_what_if": true,
+        "read_only_zero_write": true,
+        "cannot_write_decision_from_what_if": "带 what_if=true 的试算结果严禁作为 basis_refs 写入正式 decision"
+      }
+    }
+  ],
+  "criterion_override_cases": [
+    {
+      "case_id": "OVR-01",
+      "title": "HR 人工纠偏单条标准（正常路径 + 审计事件 + 幂等重放）",
+      "input": {
+        "criterion_key": "cohort_2027_undergrad",
+        "human_state": "PRESENT",
+        "note": "已在微信核实学信网预计毕业时间为 2027 年 6 月",
+        "confirmation_text": "我确认林同学是 2027 届本科，把这条改成 PRESENT。"
+      },
+      "expected_assertions": {
+        "confirmation_method": "IN_CHAT",
+        "server_computes_sha256": true,
+        "emits_event": "criterion.override.recorded",
+        "repeat_same_override_is_noop": "重复纠偏返回 inserted=false 且不写第二条事件"
+      }
+    },
+    {
+      "case_id": "OVR-02",
+      "title": "人工纠偏负向防呆：缺原话 / 传服务端派生键 / 传不属于该岗标的 criterion_key",
+      "invalid_inputs": [
+        {
+          "missing": "confirmation_text",
+          "expected_code": "MISSING_REQUIRED"
+        },
+        {
+          "extra_forbidden_key": "confirmation_text_sha256",
+          "expected_code": "SERVER_DERIVED_REJECTED"
+        },
+        {
+          "criterion_key": "nonexistent_dim",
+          "expected_code": "CRITERION_NOT_IN_RUBRIC"
+        }
+      ],
+      "expected_zero_write": true
+    }
+  ],
+  "followup_question_quality_rubric": [
+    {
+      "resume_claim": "设计了基于大模型 AI 助手的问答交互 / RAG 知识库",
+      "qualified_followup": "模型出现幻觉或不合规输出时怎么兜底？Prompt 约束、知识库范围限定，以及模型超时或低置信度时的前端降级引导怎么设计的？",
+      "disqualified_generic": "能介绍一下你的大模型项目吗？"
+    },
+    {
+      "resume_claim": "主导设计了某功能，提升了核心转化率",
+      "qualified_followup": "当时怎么分辨用户提的是真痛点还是表象伪需求？还考虑过哪几个替代方案，为什么最终砍掉了？",
+      "disqualified_generic": "你在这个项目里主要负责什么？"
+    },
+    {
+      "resume_claim": "上线后核心转化率/准确率由 A 提升至 B",
+      "qualified_followup": "基线样本量和统计周期是多少？如果上线后指标反跌 15%，你的排查顺序（埋点口径、技术 Bug、方案反感）和止血回滚策略是什么？",
+      "disqualified_generic": "这个数据是怎么提升上去的？"
+    },
+    {
+      "resume_claim": "协同研发与测试推进需求按期上线",
+      "qualified_followup": "评审时研发直接说技术成本太高、排期做不了，怎么判断是真做不了还是优先级问题？怎么在不丢核心目标的前提下切 MVP？",
+      "disqualified_generic": "你和研发团队沟通顺利吗？"
+    }
+  ],
+  "s7_negative_guardrails": [
+    {
+      "case_id": "S7-GUARD-01",
+      "violation": "在 CLOSED 或 DRAFT 岗位上执行初筛",
+      "expected_reason_code": "GATE_JOB_CLOSED / GATE_JOB_NOT_OPEN"
+    },
+    {
+      "case_id": "S7-GUARD-02",
+      "violation": "screening-evaluate 尝试写库或顺手钉 rubric_version_id",
+      "expected": "FORBIDDEN: 必须严格跑在 read-only 事务内，零写库、零状态变更"
+    },
+    {
+      "case_id": "S7-GUARD-03",
+      "violation": "基于 UNREADABLE 或 MISSING 维度直接提交 decision_scope=SCREENING, result=REJECT",
+      "expected": "REJECTED_BY_DC22: 零写入回滚，application.lifecycle_status 保持 ACTIVE"
+    },
+    {
+      "case_id": "S7-GUARD-04",
+      "violation": "传入未来时间戳 as_of 或无时区偏移的 as_of",
+      "expected": "INVALID_ARGS(AS_OF_IN_FUTURE / TYPE_MISMATCH)"
+    }
+  ]
+}
