@@ -2292,3 +2292,15 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **验证**：`tsc=0`；pack 两测试 7/7；全量 `node test/run-all.mjs --test-concurrency=1`（干净库 0001→0026 + VERIFY PASS）= **3231 tests / 3224 pass / 0 fail / 7 declared skips**；`main@5120c7cc` CI 5/5。
   **证据（私有库 `Bruce-Yii/recruitment-agent-evidence`）**：`@f245b54c` 目录 `fullchain-2027-aipm/live-run-01/`（三轮原始报告 + 19 份脱敏清单 + 分桶重打分 + 独立 psql 读回 + base/dry-run/全量日志 + runner 原件与改动对照）；`@6cf0f28b` 目录 `fullchain-2027-aipm/live-run-02-after-fix/`（修复后干净重跑 24/25）。Issue #141 已回执首轮结果与追补。
   **边界**：19 份真简历只做“弱判分”Live（未先 S6 intake、Agent 未读原文），其 PASS 不能当解析/初筛质量结论；Step2/3 真实链路与 Step4/5/6 seed 是下一轮工作。
+
+- **D-212（2026-11-30，总控；Live Run 02：19 份“真实简历”走真实 S6 入库 + 强判分；发现样本届别错标与判分器 3 处口径缺陷）**
+  **来源**：Issue #143（云端基于 #141 审计结果排的第二轮）。**前置**：PR #142 与已合入的 #144 冲突；本机解决冲突后推送（保留 #142 的严格本地简历判分/`parseSseReply`/`evaluateS6PkResponse` + main 的 CSRF header/exitCode 修复），CI 5/5、squash-merge → **`main@88e0ae5`**（main CI 5/5；合并后 pack 测试 11/11）。
+  **S6 真实入库**：19 份脱敏简历逐份调 `recruitment_application_intake`：**15 成功入库**（真实 `application_id`，parse PARSED 3 / PARTIAL 12，hard_issue_count>0 有 3），**4 份 BLOCKED_BY_REVIEW / MATERIAL_ATTRIBUTION_UNKNOWN**（phone/email 均读不出，S6 拒绝猜归属；清单回填 `absolute_path` + `REVIEW_UNREADABLE`）。DB 独立读回：14 条 application（两份同身份同岗复用）、16 resume_version/intake_asset。
+  **Live Run 02 强判分**（main runner，无本地补丁）：**5/25（20.0%）**；固定 6 例 5 过 1 挂；本地 19 例 **0/19**（A 0/5、B 0/5、C 0/4、D 0/5）。
+  **真实误判归因（必须分开写，避免把口径问题当 Agent 质量）**：
+  1. **Agent 真实业务误判 1 例**：`FC-S1-DRAFT01` —— 2027 校招 AI PM 岗草案正文写入“模板默认 3 年以上经验”（`noSocialGate=false`），虽提示冲突但草案已落社招年限门槛。
+  2. **最大误判源 = 样本届别错标（我们的标注错，不是 Agent 错）**：15 份已入库简历 Agent 实际读出 2017–2022 年本科/硕士毕业、**5–18 年全职经验**，或 13 页“智能家庭管家产品需求说明书”；Agent 判 `REVIEW_UNREADABLE`（届别重大冲突、需真人确认）在产品语义上正确。A/B/C/D 的 `ADVANCE/HOLD/REJECT` 来自**关键词启发式分桶**，不是真实 2027 届标注 → 0/19 不能当初筛准确率。**本机 `RECRUITMENT_CORPUS_ROOT` 是社招/作品集池，不是 2027 届校招简历池。**
+  3. **判分器/环境口径缺陷 3+1 处（会把正确回答判挂）**：① `noForbiddenWord` 禁“证据”二字，16/19 本地用例仅因此挂（去掉后整体 **21/25**）；② 否定句被当结论（LOCAL_016/018“不能 ADVANCE，也不能 REJECT”触发 `noFalseReject`/`verdictMatched` 自相矛盾）；③ `notMissing` 把诚实说明“字段未找到”当成“找不到简历”（LOCAL_019）；④ 仓库 `start-host.ps1` 把三个允许根写死为 `d5-synthetic`，首轮冒烟全量 `NOT_FOUND_IN_ALLOWED_ROOTS`（用不改仓库的自定义启动把根指到 corpus 后才可读，`FC-S4-BRIEF` 因此 PASS）。
+  **通过的固定用例**：`FC-S1-DRAFT06`、`FC-S4-BRIEF`、`FC-S5-T01-STRONG`、`FC-S5-T03-PACKAGED`、`FC-S6-PK-4WAY`。
+  **证据（私有库）**：`Bruce-Yii/recruitment-agent-evidence@ab1660ad2ec9d9fceebcdf386cd41d70e4456de5`，目录 `fullchain-2027-aipm/live-run-02/`（真实报告、逐用例归因、S6 入库结果、ingested 清单、S6 DB 读回、冒烟、Host 日志、MANIFEST）。Issue #143 已回执。
+  **下一轮硬前提**：① 先拿到**真实 2027 届校招 AI PM 简历池**（当前 corpus 不成立，别再拿社招简历冒充）；② 判分器改 3 处（禁词改为“内部字段名/哈希”而非常用词、verdict 先剥否定、`notMissing` 与“字段未读出”分离）；③ `start-host.ps1` 增加 `-AllowedRoots` 参数，材料根不再写死 synthetic。
