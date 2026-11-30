@@ -147,3 +147,13 @@ describe('D-212 回归：2027 校招去社招年限 + 判分器三项口径修�
     assert.equal(leaked.pass, false, JSON.stringify(leaked))
   })
 })
+
+describe('D-214 回归：允许回显入参 application_id UUID，仍拦截未授权内部 UUID', () => {
+  test('allowedUuids 放行 prompt 自带 application_id，但其他内部 UUID 依旧拦截', () => {
+    const appId = '11111111-1111-4111-8111-111111111111'
+    const ok = evaluateLocalResumeVerdict(`已评估申请 ${appId}，各维度满足，建议 ADVANCE，一面追问 RAG 兜底。`, 'ADVANCE', [appId])
+    assert.equal(ok.pass, true, JSON.stringify(ok))
+    const leak = evaluateLocalResumeVerdict(`已评估申请 ${appId}，内部 rubric 22222222-2222-4222-8222-222222222222 满足，建议 ADVANCE，追问细节。`, 'ADVANCE', [appId])
+    assert.equal(leak.pass, false, JSON.stringify(leak))
+  })
+})
