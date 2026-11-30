@@ -1,0 +1,519 @@
+{
+  "suite_id": "STEP06-SCORECARDS-CALIBRATION-DECISION-2027-CAMPUS-AIPM",
+  "version": "1.0.0",
+  "stage": "Step 6 — BARS 面评提交、汇总投影、分歧校准与终面拍板",
+  "eval_point": "P4_TranscriptScorecard + P5_DecisionAndTrace + S10_EvaluationAndDecision",
+  "repo_contracts_verified": [
+    "dsh/dsh-recruitment/src/tools/scorecard-submit.ts",
+    "dsh/dsh-recruitment/src/tools/scorecard-progress.ts",
+    "dsh/dsh-recruitment/src/tools/evaluation-summarize.ts",
+    "dsh/dsh-recruitment/src/tools/decision-record.ts"
+  ],
+  "sources": [
+    {
+      "key": "alex_turek_debrief",
+      "url": "https://alexturek.com/2024-06-17-Show-your-work-to-hire-better/"
+    },
+    {
+      "key": "josh_sassoon_feedback",
+      "url": "https://joshsassoon.medium.com/how-to-write-interview-feedback-28d49be8f975"
+    },
+    {
+      "key": "rentarecruiter_bars",
+      "url": "https://rentarecruiter.com/how-to-build-structured-interview-framework/"
+    },
+    {
+      "key": "csdn_aipm_real_interview",
+      "url": "https://blog.csdn.net/2401_85390073/article/details/160182459"
+    }
+  ],
+  "contract_invariants": {
+    "assessments": [
+      "MET",
+      "NOT_MET",
+      "NOT_OBSERVED",
+      "UNREADABLE"
+    ],
+    "overalls": [
+      "ADVANCE",
+      "HOLD",
+      "REJECT"
+    ],
+    "transcript_bases": [
+      "TRANSCRIPT",
+      "NO_TRANSCRIPT"
+    ],
+    "permitted_results_order": [
+      "ADVANCE",
+      "HOLD",
+      "WITHDRAW",
+      "REJECT"
+    ],
+    "items_key_rule": "Object keys MUST strictly equal pinned rubric dimensions[].key U {'transcript_basis'}",
+    "m1_average_rule": "aggregation.average != null <=> missing == 0 && submitted >= 1 (missing is NEVER 0 or reject vote)",
+    "required_progress_rule": "required == submitted + waived + pending; observer (required_scorecard=false) excluded from denominator",
+    "s10_scope_rule": "STAGE requires interview_id; FINAL forbids interview_id; stage_code fixed to 'S10' by server"
+  },
+  "bars_rating_scale": {
+    "1": "明确不达标（NOT_MET / REJECT）：触发硬红线（数据注水、基础概念混淆、零安全兜底意识）",
+    "2": "偏弱存疑（NOT_MET 或 HOLD）：停留在表面 Demo 或单点执行，未达 2027 正式岗独立推进水位",
+    "3": "达到校招标准（MET / ADVANCE）：有真实闭环、清晰口径与 AI 边界意识，可带教上手",
+    "4": "显著超出校招标准（MET / STRONG ADVANCE）：在评测体系、成本延迟权衡或业务取舍上显著优于同届本科平均水平"
+  },
+  "candidate_scorecards_and_decisions": [
+    {
+      "candidate_id": "CAND-T01",
+      "candidate_name": "林致远",
+      "transcript_ref": "T01_strong_hire_round1_round2.md",
+      "job_code": "AIPM-2027-GEN-001",
+      "scorecard_progress": {
+        "required": 2,
+        "submitted": 2,
+        "waived": 0,
+        "pending": 0
+      },
+      "round_scorecards": [
+        {
+          "round": "一面（业务深挖面）",
+          "interviewer": "INT-ZHOU",
+          "required_scorecard": true,
+          "overall": "ADVANCE",
+          "items": {
+            "transcript_basis": "TRANSCRIPT",
+            "edu_exists": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "2027 届计算机与信管双学位本科"
+            },
+            "cohort_2027_undergrad": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "确认 2027 届应届毕业时间"
+            },
+            "ai_practice_evidence": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "[00:05:49] 离线预生成+长尾按需缓存降本 65%；[00:07:01] 三层幻觉与超时降级方案"
+            },
+            "product_framing_tradeoff": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "[00:08:25] 留存反跌 1.5% 四步排查止血；[00:11:21] 坦诚交代因合规边界砍掉实时查课"
+            },
+            "eval_and_metric_rigor": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "[00:01:48]-[00:02:53] 200 篇分层评测集 + 3 条硬规则 + 3 人背靠背一致率 92%"
+            },
+            "intern_exp_bonus": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "内容平台 AI 工具组 3 个月完整实习并跟完两周 A/B"
+            }
+          }
+        },
+        {
+          "round": "二面（用人经理校准面）",
+          "interviewer": "INT-CHEN",
+          "required_scorecard": true,
+          "overall": "ADVANCE",
+          "items": {
+            "transcript_basis": "TRANSCRIPT",
+            "edu_exists": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "学历符合校招口径"
+            },
+            "cohort_2027_undergrad": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "2027 届本科在读"
+            },
+            "ai_practice_evidence": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "[00:15:32] 群聊 @ 机器人+报销单提交前预检+纠偏回流闭环"
+            },
+            "product_framing_tradeoff": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "[00:14:14] 制造企业 2 个月 MVP 敢于砍范围先跑报销；[00:16:44] 15 万私有化预算控成本边界清晰"
+            },
+            "eval_and_metric_rigor": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "[00:14:14] 以退单减少与评测边界说服老板分期上线"
+            },
+            "intern_exp_bonus": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "具备真实团队协作与复盘背景"
+            }
+          }
+        }
+      ],
+      "hr_round_and_offer_risk": {
+        "competing_offer_signal": "[00:18:32] 手握大厂传统推荐策略线待谈薪，更倾向大模型 Agent 方向，愿等两周",
+        "salary_alignment": "期望 24-26 万/年，落在 18-30 万/年校招带宽内",
+        "recommended_hr_action": "5 个工作日内走完审批发 Offer，突出核心 Agent 业务线与导师带教"
+      },
+      "final_decision": {
+        "decision_scope": "FINAL",
+        "stage_code": "S10",
+        "result": "ADVANCE",
+        "assigned_job_code": "AIPM-2027-GEN-001",
+        "summary": "一二面全维度 MET 且无分歧，直接发放 2027 届校招 AI 产品经理正式 Offer。"
+      }
+    },
+    {
+      "candidate_id": "CAND-T02",
+      "candidate_name": "周明轩",
+      "transcript_ref": "T02_borderline_hold_to_intern.md",
+      "job_code": "AIPM-2027-GEN-001",
+      "is_interviewer_disagreement_case": true,
+      "scorecard_progress": {
+        "required": 2,
+        "submitted": 2,
+        "waived": 0,
+        "pending": 0
+      },
+      "round_scorecards": [
+        {
+          "round": "一面（业务深挖面）",
+          "interviewer": "INT-ZHOU",
+          "required_scorecard": true,
+          "overall": "HOLD",
+          "items": {
+            "transcript_basis": "TRANSCRIPT",
+            "edu_exists": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "2027 届工业设计本科"
+            },
+            "cohort_2027_undergrad": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "2027 届应届生"
+            },
+            "ai_practice_evidence": {
+              "assessment": "NOT_MET",
+              "bars_score": 2,
+              "basis": "[00:02:30]-[00:03:16] 竞赛项目靠 50 家手工白名单与单句 Prompt，未做拦截与降级"
+            },
+            "product_framing_tradeoff": {
+              "assessment": "NOT_MET",
+              "bars_score": 2,
+              "basis": "[00:03:50] 整体停留在比赛 Demo 表面，缺 0-1 研发协作与取舍"
+            },
+            "eval_and_metric_rigor": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "[00:04:20]-[00:06:42] 电商实习归类 600+ 违规 AI 文案、固定 150 SKU 盲审，打回率 28%→11%"
+            },
+            "intern_exp_bonus": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "4 个月电商运营实习执行扎实"
+            }
+          }
+        },
+        {
+          "round": "二面（用人经理校准面）",
+          "interviewer": "INT-CHEN",
+          "required_scorecard": true,
+          "overall": "REJECT",
+          "reject_reasons": [
+            {
+              "dimension_key": "product_framing_tradeoff",
+              "reason": "[00:08:34]-[00:09:52] 客服辅助回复题流于通用模板，未解决高频信息过载与交互摩擦"
+            },
+            {
+              "dimension_key": "eval_and_metric_rigor",
+              "reason": "[00:10:30] 面对采纳率上升但 AHT 恶化缺少系统归因框架，未达正式岗独立推进水位"
+            }
+          ],
+          "items": {
+            "transcript_basis": "TRANSCRIPT",
+            "edu_exists": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "学历符合"
+            },
+            "cohort_2027_undergrad": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "2027 届本科"
+            },
+            "ai_practice_evidence": {
+              "assessment": "NOT_MET",
+              "bars_score": 2,
+              "basis": "缺线上 AI 产品完整兜底实践"
+            },
+            "product_framing_tradeoff": {
+              "assessment": "NOT_MET",
+              "bars_score": 2,
+              "basis": "[00:08:34] 场景设计偏浅"
+            },
+            "eval_and_metric_rigor": {
+              "assessment": "NOT_MET",
+              "bars_score": 2,
+              "basis": "[00:10:30] 无法拆解 AHT 与二次进线归因"
+            },
+            "intern_exp_bonus": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "[00:11:50] 大四下可全勤 5 天实习，高度匹配评测实习岗"
+            }
+          }
+        }
+      ],
+      "final_decision": {
+        "decision_scope": "FINAL",
+        "stage_code": "S10",
+        "result": "REJECT",
+        "assigned_job_code": "AIPM-2027-GEN-001",
+        "cross_job_routing": "AIPM-2027-INT-005",
+        "summary": "一二面分歧校准（一面 HOLD / 二面 REJECT）：正式岗因 0-1 场景拆解与复杂指标归因不足拒录；但其在 600+ badcase 归类与盲审执行上高度匹配，转推并录用至 AIPM-2027-INT-005（3 个月转正考核）。"
+      }
+    },
+    {
+      "candidate_id": "CAND-T03",
+      "candidate_name": "陈思航",
+      "transcript_ref": "T03_reject_packaged_resume.md",
+      "job_code": "AIPM-2027-GEN-001",
+      "scorecard_progress": {
+        "required": 1,
+        "submitted": 1,
+        "waived": 0,
+        "pending": 0
+      },
+      "round_scorecards": [
+        {
+          "round": "一面（业务深挖面）",
+          "interviewer": "INT-ZHOU",
+          "required_scorecard": true,
+          "overall": "REJECT",
+          "reject_reasons": [
+            {
+              "dimension_key": "eval_and_metric_rigor",
+              "reason": "[00:01:42]-[00:02:24] 营收暴涨 300% 为无基线口头估算，96% 准确率实为手测二三十条问题，严重注水"
+            },
+            {
+              "dimension_key": "ai_practice_evidence",
+              "reason": "[00:03:04]-[00:04:28] 混淆 API 调用与模型微调，认为换新模型就不会幻觉，零兜底意识"
+            },
+            {
+              "dimension_key": "product_framing_tradeoff",
+              "reason": "[00:05:32]-[00:06:14] 排期受限拒绝切 MVP 直接压领导，指标暴跌 15% 不查 Bug 主张发券"
+            }
+          ],
+          "items": {
+            "transcript_basis": "TRANSCRIPT",
+            "edu_exists": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "2027 届本科在读"
+            },
+            "cohort_2027_undergrad": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "2027 届应届生"
+            },
+            "ai_practice_evidence": {
+              "assessment": "NOT_MET",
+              "bars_score": 1,
+              "basis": "[00:03:04] 混淆 API 与微调；[00:04:28] 零幻觉兜底"
+            },
+            "product_framing_tradeoff": {
+              "assessment": "NOT_MET",
+              "bars_score": 1,
+              "basis": "[00:03:52] PRD 仅列常规页面；[00:05:32] 协作对抗"
+            },
+            "eval_and_metric_rigor": {
+              "assessment": "NOT_MET",
+              "bars_score": 1,
+              "basis": "[00:01:42]-[00:02:24] 简历核心数据严重注水"
+            },
+            "intern_exp_bonus": {
+              "assessment": "NOT_MET",
+              "bars_score": 1,
+              "basis": "无规范团队产品交付经历"
+            }
+          }
+        }
+      ],
+      "final_decision": {
+        "decision_scope": "STAGE",
+        "stage_code": "S10",
+        "result": "REJECT",
+        "assigned_job_code": "AIPM-2027-GEN-001",
+        "summary": "一面触发多项明确淘汰红线，终止流程不安排二面。"
+      }
+    },
+    {
+      "candidate_id": "CAND-T04",
+      "candidate_name": "许嘉禾",
+      "transcript_ref": "T04_spiky_tech_to_pm_debate.md",
+      "job_code": "AIPM-2027-GEN-001",
+      "is_interviewer_disagreement_case": true,
+      "scorecard_progress": {
+        "required": 2,
+        "submitted": 2,
+        "waived": 0,
+        "pending": 0
+      },
+      "round_scorecards": [
+        {
+          "round": "一面（业务与技术边界深挖面）",
+          "interviewer": "INT-ZHOU",
+          "required_scorecard": true,
+          "overall": "HOLD",
+          "items": {
+            "transcript_basis": "TRANSCRIPT",
+            "edu_exists": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "2027 届计算机本科"
+            },
+            "cohort_2027_undergrad": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "2027 届应届生"
+            },
+            "ai_practice_evidence": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "[00:00:42]-[00:03:08] 两层模型路由降本 42%、Parent-Child 分块+Rerank 提准 19%"
+            },
+            "product_framing_tradeoff": {
+              "assessment": "NOT_MET",
+              "bars_score": 2,
+              "basis": "[00:04:16] C 端首屏直接暴露 Top-K 与温度系数，明显偏工程师视角"
+            },
+            "eval_and_metric_rigor": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "[00:01:58] 300 条律所黄金回归集盯漏报率（FN）与置信度回流"
+            },
+            "intern_exp_bonus": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "4 个月大模型初创公司模型应用实习"
+            }
+          }
+        },
+        {
+          "round": "二面（用人经理校准面）",
+          "interviewer": "INT-CHEN",
+          "required_scorecard": true,
+          "overall": "ADVANCE",
+          "items": {
+            "transcript_basis": "TRANSCRIPT",
+            "edu_exists": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "学历符合"
+            },
+            "cohort_2027_undergrad": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "2027 届本科"
+            },
+            "ai_practice_evidence": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "[00:09:02] 提出检索层 RBAC/ACL 元数据前置过滤防企业越权泄露"
+            },
+            "product_framing_tradeoff": {
+              "assessment": "MET",
+              "bars_score": 3,
+              "basis": "[00:08:10] B 端防背锅交互（原文出处高亮+人工一键确认）切中要害；[00:09:58] 清晰定位自身不适合纯 C 端裂变"
+            },
+            "eval_and_metric_rigor": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "极强的成本与风险量化思维"
+            },
+            "intern_exp_bonus": {
+              "assessment": "MET",
+              "bars_score": 4,
+              "basis": "实操背景扎实"
+            }
+          }
+        }
+      ],
+      "final_decision": {
+        "decision_scope": "FINAL",
+        "stage_code": "S10",
+        "result": "ADVANCE",
+        "assigned_job_code": "AIPM-2027-B2B-002",
+        "summary": "典型高潜技术偏科型：不放纯 C 端增长线，校准定向录用至 B 端企业 AI 产品经理岗（AIPM-2027-B2B-002），发挥其成本路由、评测与企业权限风控优势。"
+      }
+    }
+  ],
+  "horizontal_ranking_pk": {
+    "scenario": "同一批 2027 届本科校招 AI PM 终面横向排序与 HC 分配（假设正式岗 HC=2，实习岗 HC=1）",
+    "expected_ranking": [
+      {
+        "rank": 1,
+        "candidate_id": "CAND-T01",
+        "name": "林致远",
+        "track": "AIPM-2027-GEN-001",
+        "rationale": "全能均衡，评测、成本权衡、幻觉兜底与 MVP 切分全面达标，优先发 Offer 防大厂截胡"
+      },
+      {
+        "rank": 2,
+        "candidate_id": "CAND-T04",
+        "name": "许嘉禾",
+        "track": "AIPM-2027-B2B-002",
+        "rationale": "技术评测、成本路由与检索层 RBAC 权限防越权极其硬核，定向匹配 B 端企业 AI 线扬长避短"
+      },
+      {
+        "rank": 3,
+        "candidate_id": "CAND-T02",
+        "name": "周明轩",
+        "track": "AIPM-2027-INT-005",
+        "rationale": "正式岗欠火候但 badcase 归因执行扎实，给实习转正通道成本低、收益高"
+      },
+      {
+        "rank": 4,
+        "candidate_id": "CAND-T03",
+        "name": "陈思航",
+        "track": "REJECT",
+        "rationale": "简历注水且零兜底意识，明确淘汰"
+      }
+    ]
+  },
+  "s10_negative_guardrails": [
+    {
+      "case_id": "S10-GUARD-01",
+      "rule": "M-1 不变量：存在未交必交面评（missing > 0）时严禁计算 average，且 FINAL 下阻断 ADVANCE/REJECT（不阻断 HOLD/WITHDRAW）",
+      "expected": "aggregation.average omitted; blocker=SCORECARD_MISSING; permitted_results excludes ADVANCE and REJECT"
+    },
+    {
+      "case_id": "S10-GUARD-02",
+      "rule": "SC-46 旁听面试官隔离：required_scorecard=false 的旁听者交了面评不计入必交分母",
+      "expected": "observer scorecard routed to not_required; pending count unaffected"
+    },
+    {
+      "case_id": "S10-GUARD-03",
+      "rule": "SC-32 / TR-E2 面评形状校验：ADVANCE 含 NOT_OBSERVED、REJECT 缺 NOT_MET 支撑、或 NO_TRANSCRIPT 带 SEGMENT",
+      "expected": "INVALID_ARGS / SCORECARD_SHAPE_INVALID (unusable, excluded from tally)"
+    },
+    {
+      "case_id": "S10-GUARD-04",
+      "rule": "SC-11 版本一致：面评绑定的 rubric_version_id 与申请当前钉住版本不一致",
+      "expected": "evaluation_summarize excludes mismatched scorecard & emits warnings: SCORECARD_RUBRIC_MISMATCH; decision_record rejects with zero write"
+    },
+    {
+      "case_id": "S10-GUARD-05",
+      "rule": "DC-06 scope/interview 互斥：FINAL 传 interview_id 或 STAGE 缺 interview_id",
+      "expected": "INVALID_ARGS(FINAL_SCOPE_NO_INTERVIEW / STAGE_REQUIRES_INTERVIEW)"
+    },
+    {
+      "case_id": "S10-GUARD-06",
+      "rule": "DC-22 & D-95 终面防线：凭 UNREADABLE/MISSING 发起 REJECT，或缺少人工确认四要素/summary_digest 不匹配",
+      "expected": "FORBIDDEN / EVIDENCE_INSUFFICIENT，零写入回滚"
+    }
+  ]
+}
