@@ -2397,3 +2397,15 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **后续架构红线与待办**：确定性代码与工具只负责**手脚和铁门**（文件解析、数据库读写、权限与人类审批闸门、防篡改留痕），**业务理解与常识推理彻底还给 DSH 大模型**。治本改造（拆掉 `job-draft` 死模板生成逻辑 + 大幅瘦身 `skill/*/SKILL.md` 僵硬话术束缚）已登记至 **Issue #158**（https://github.com/Bruce-Yii/recruitment-agent/issues/158）待专项处理。
 
   **与 D-216（解析板块假通过）的关系（2026-12-02 补记）**：同一类“确定性代码/僵硬规则越过模型常识”的第三起事故——**解析板块把 converter 单层验收（13/13、84 份/553 页）当成整个板块通过**，而模型兜底 D-70 仍 BLOCKED（0 次真实读取）、Agent 视觉补读从未自动触发（docs/22）。2026-12-02 用非项目解析路径自读 5 份真实材料：`REAL_13`（talent_pool-28，**文本型 PDF**，3 页/3,245 字符/0 图片）因第 1 页 4 个未解码图标字形触发 **D-98 整页 OCR**，恢复后姓名/手机/邮箱块的 `provenance` 变成 `ocr`，转换器字段仍 present（手机 18119956360、邮箱 zgtl113@outlook.com）却被 S6 按 **D-67** 判 `MATERIAL_ATTRIBUTION_UNKNOWN`——**D-98×D-67 交互缺陷**；`REAL_17/18` 才是图片型（0 字符、整页 JPEG/PNG），视觉可读但系统读不出（兜底未接线）；`REAL_19/20` 同为文本型且解析 complete、非简历拦截正确，Live Run 04 的失败是判分器 `noFalseReject`/`notMissing` 工件。**治本方向同 Issue #158**：按区域 OCR（不整页）、按块保留 provenance、身份闸门允许原生证据、验收改“输入矩阵 × 结果”且禁止用“13/13”代表板块；判分规则不得惩罚正确的拒绝话术。详见 D-216（含 2026-12-02 REAL_13 根因补记）。
+
+
+- **D-218（2026-12-02，总控；解析板块第一刀：PR-A 按块保真 + PR-B 视觉兜底实装 + 7 类输入矩阵/77 份真语料验证）**
+  **来源**：Issue #165。**前置**：PR #167（按块保留原生 provenance）CI 全绿后 squash-merge → `main@60df4b2`；PR #169（真实视觉兜底 + 输入矩阵）CI 全绿后 squash-merge → `main@fb77983`。
+  **PR-A 实测（REAL_13，文本型 PDF）**：converter 输出 `phone/email/name = present + provenance=native_text`（手机 18119956360、邮箱 zgtl113@outlook.com）；`screening.identity_merge_eligible = ["phone","email"]`；S6 `recruitment_application_intake` 正常入库（application `eda69875…`，parse `PARTIAL`，`hard_issue_count=0`），**不再误报 `MATERIAL_ATTRIBUTION_UNKNOWN`**。
+  **PR-B 实装**：`converter/fallback/model_reader.py` 环境变量配置的真实多模态适配器（OpenAI 兼容；未配置/失败 fail-closed `model_unavailable`）；`fallback_bridge.py` 新增 `op=fallback`（render→model→verify→merge，复用既有 pipeline）；`document-read.ts` 注入 `visionRead`；`application-intake.ts` 遇 `unread_visual_page`/`pdf_text_encoding_unread`/`pdf_no_text` 自动兜底，只合并 `provenance=model_read` 的块/字段（D-67 弱身份不变，不自动合并旧档案）；恢复页 issue 降级为 SOFT `pdf_page_recovered_by_model_read`（三处镜像同步）。
+  **7 类输入矩阵（`converter/tools/input_matrix.py`）**：纯文本 / 局部坏字形（REAL_13）/ 纯图扫描（REAL_17）/ 图文混排 / DOCX / 非简历 / 加密+损坏 = 8 件 **8/8 PASS**（READABLE 4、MODEL_RECOVERED 1、NON_RESUME 1、UNREADABLE 2）；任何 BLOCKED 直接判不通过。
+  **5 份重点真文件**：REAL_13 **READABLE**（原生）；REAL_17/18 **MODEL_RECOVERED**（真实 VLM `gpt-6-luna` 读出正文与手机/邮箱：9988774455 / sandra.elvis…；9898745745 / tina.turner…，字段 `provenance=model_read`）；REAL_19/20 **NON_RESUME**（完整读出正文后识别为非简历）。
+  **77 份私有语料全量**：READABLE **48** / NON_RESUME **27** / MODEL_RECOVERED **2** / UNREADABLE **0**（批量每份最多 2 页视觉兜底，单文件矩阵 8 页；截断属策略，不冒充全读）。
+  **测试**：converter `145 passed / 28 declared skips`（含真实模型测试被声明式跳过时明确不是通过）；插件相关 `66 passed`；`tsc --noEmit` 0；PR #169 CI 5/5。
+  **证据（私有库）**：`Bruce-Yii/recruitment-agent-evidence@4c948827aeb0b5236ca2f19b5d0cb263312288c6`，目录 `parser-cut1-verify-2026-12-02/`（step1 REAL_13 原始 JSON+DB 读回、step2 REAL_17/18 fallback、matrix、five-files、batch77、测试日志、MANIFEST）。
+  **边界**：模型读出的联系方式是弱标识（intake REVIEW）；CI 无视觉凭据时真实模型测试为声明式 skip（本机已真跑）；Issue #165 保持 OPEN，后续按 4 种终态与批量策略继续收口。
