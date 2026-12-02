@@ -64,6 +64,9 @@ jobs:
             case "$line" in
               # 唯一允许的 skip 来源：--no-corpus（D-56）把依赖语料原件的用例逐条跳过
               *'--no-corpus：依赖语料原件的用例未运行'*) ;;
+              # Issue #165 PR-B：真实视觉模型集成测试需要环境变量凭据；CI 无凭据时
+              # 声明式跳过（绝不冒充通过）。本机有凭据时会真跑。
+              *'RECRUITMENT_VISION_* not configured: real model call not run'*) ;;
               *) echo "::error title=Undeclared skip::不在声明清单里的 skip：$line"; UNDECLARED=$((UNDECLARED + 1)) ;;
             esac
           done < <(grep '^SKIPPED' /tmp/converter-tests.log || true)
