@@ -38,6 +38,8 @@ import type { ParamMap } from './args.ts'
 import type { ReadonlyToolDefinition, TextBlock } from './definition.ts'
 import { RecruitmentToolError } from './errors.ts'
 import { isVisionConfigured, recoverWithVision } from './vision-recovery.ts'
+import { isParsePipelineConfigured, runParsePipeline } from './parse-pipeline.ts'
+import type { PipelineResult, PipelineTerminalState } from './parse-pipeline.ts'
 import type { ResolvedConverterConfig } from './converter.ts'
 // O1：render 的**人读正文**只放业务标识/短号，内部编号与完整 64hex 一律不给 HR 念。
 import { shortHash, shortRef } from './render-ref.ts'
@@ -162,6 +164,10 @@ interface DocumentReadValue {
     readonly actions: readonly { action: string; codes: readonly string[]; blocking: boolean }[]
     readonly issues: readonly IssueValue[]
   }
+  /** Issue #165 PR-1：三层管道终态（仅在真实模型配置时由 product path 提供）。 */
+  readonly terminal_state?: PipelineTerminalState
+  readonly candidate?: Record<string, unknown> | null
+  readonly coverage?: { readonly planned: number; readonly actual: number; readonly ratio: number }
   readonly recovery: {
     readonly plan_id: string
     readonly blocking: boolean
@@ -267,8 +273,9 @@ const OUTPUT_SCHEMA: Record<string, unknown> = {
           order: { type: 'number' },
           page: { type: 'number' },
           text: { type: 'string' },
+          provenance: { type: 'string' },
         },
-        required: ['block_id', 'kind', 'order', 'page', 'text'],
+        required: ['block_id', 'kind', 'order', 'page', 'text', 'provenance'],
         additionalProperties: false,
       },
     },
@@ -297,6 +304,18 @@ const OUTPUT_SCHEMA: Record<string, unknown> = {
         issues: { type: 'array', items: ISSUE_SCHEMA },
       },
       required: ['completeness', 'blocking', 'blocking_for_structure', 'layout_only_blocking', 'blocking_codes', 'soft_codes', 'actions', 'issues'],
+      additionalProperties: false,
+    },
+    terminal_state: { type: 'string', enum: ['READY', 'PENDING_REVIEW', 'NON_RESUME', 'UNREADABLE'] },
+    candidate: { type: 'object' },
+    coverage: {
+      type: 'object',
+      properties: {
+        planned: { type: 'number' },
+        actual: { type: 'number' },
+        ratio: { type: 'number' },
+      },
+      required: ['planned', 'actual'],
       additionalProperties: false,
     },
     recovery: {
@@ -515,6 +534,68 @@ async function runRecovery(
  * @param signal - 工具执行信号。
  * @returns 规范输出值。
  */
+async function readViaPipeline(
+  filePath: string,
+  cfg: ResolvedConverterConfig,
+  signal?: AbortSignal,
+): Promise<DocumentReadValue> {
+  const result: PipelineResult = await runParsePipeline(cfg, filePath, signal)
+  const text = result.pages.map((page) => page.text).join('\n')
+  const blocks = result.pages.map((page, index) => ({
+    block_id: `p${page.page}-1`,
+    kind: 'paragraph',
+    order: index,
+    page: page.page,
+    text: page.text,
+    provenance: page.source === 'vision' ? 'model_read' : 'native_text',
+  }))
+  const blocking = result.terminal_state !== 'READY'
+  return {
+    path: filePath,
+    media_type: result.media_type,
+    reader_id: 'minimal-pipeline',
+    reader_version: '1.0.0',
+    asset_sha256: result.source_sha256,
+    completeness: result.terminal_state === 'READY' ? 'complete' : 'partial',
+    needs_visual: result.terminal_state === 'PENDING_REVIEW',
+    page_count: result.page_count,
+    source_chars: text.replace(/\s/gu, '').length,
+    text,
+    blocks,
+    assessment: {
+      completeness: result.terminal_state === 'READY' ? 'complete' : 'partial',
+      blocking,
+      blocking_for_structure: false,
+      layout_only_blocking: false,
+      blocking_codes: blocking ? [result.terminal_state] : [],
+      soft_codes: [],
+      actions: [],
+      issues: [],
+    },
+    terminal_state: result.terminal_state,
+    candidate: (result.candidate ?? null) as Record<string, unknown> | null,
+    coverage: {
+      planned: result.coverage.planned,
+      actual: result.coverage.actual,
+      ...(result.coverage.ratio === null ? {} : { ratio: result.coverage.ratio }),
+    },
+    recovery: {
+      plan_id: 'minimal-pipeline',
+      blocking,
+      next: result.terminal_state === 'READY' ? 'S6 intake' : 'human review',
+      requires_model: false,
+      model_image_support: 'supported',
+      vision_pages: [...result.actual_vision_pages],
+      steps: [],
+      notes: [`terminal_state=${result.terminal_state}`, `reason=${result.reason}`],
+      execution: {
+        executed: 0, succeeded: 0, failed: 0, blocked: 0,
+        skipped_reason: 'minimal 3-layer pipeline', content_updated: false, steps: [],
+      },
+    },
+  }
+}
+
 async function readOne(
   filePath: string,
   cfg: ResolvedConverterConfig,
@@ -761,6 +842,9 @@ export function createDocumentReadTool(
     async execute(rawArgs: unknown, exec: unknown): Promise<unknown> {
       const args = parseArgs(PARAMS, rawArgs)
       const signal = (exec as { signal?: AbortSignal } | undefined)?.signal
+      if (isParsePipelineConfigured()) {
+        return await readViaPipeline(args.path as string, cfg, signal)
+      }
       return await readOne(args.path as string, cfg, read, signal)
     },
   }
