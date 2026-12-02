@@ -2380,4 +2380,8 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   5. 验收报告禁止用“13/13”代表板块：必须报输入矩阵每类 passed/failed/BLOCKED + 兜底是否真实执行 + 身份字段是否可用。
   6. 本 D-216 同时记录产品负责人的决策、设计链、标准与验收，作为后续解析板块重验收的上位依据；`docs/44` 同步标注“解析板块未通过”。
 
+
+  **补记（2026-12-02，REAL_13 根因定位，文本型 PDF）**：REAL_13（talent_pool-28）是**文本型 PDF**（3 页、3,245 字符、0 图片），不是扫描件。第 1 页原生文本层有 4 个未解码图标字形（`meta.page_info[0].encoding_removed="����"`），触发 **D-98 整页 OCR 重读**；恢复后该页所有块（含姓名/手机/邮箱）的 `provenance` 变为 **`ocr`**。转换器字段本身仍为 `present`（手机 18119956360、邮箱 zgtl113@outlook.com，带 page+bbox 证据），但 `screening.identity_merge_eligible=[]`、`identity_manual_review` 标 `provenance=ocr`；S6 身份闸门（D-67：只有 `native_text` 可自动归并）因此判 `MATERIAL_ATTRIBUTION_UNKNOWN`。→ 这不是“图片型读不出”，而是 **D-98（整页 OCR 兜底）与 D-67（OCR 来源不得自动归并）的交互缺陷**：几个坏图标字形把整页来源改写成 ocr，联系方式明明在文本层却不可用于归因。同批 5 份中的 REAL_19（PRD）/REAL_20（健康报告）也是文本型，解析为 `complete`、无非简历误判；它们在 Live Run 04 的失败是判分器工件（`noFalseReject`/`notMissing`），不是解析失败。REAL_17/18 才是图片型（0 字符、整页 JPEG/PNG），属视觉兜底未接线问题。
+
   **核查材料**：本地会话 `session-50869ba1-c77a-4d5e-87fc-c4f6c1a460ff`（原话摘录 `work/design-origin-2026-11-12/parser-design-dialogue.md`）；[docs/11]（§10 13 项/§11 真实语料）、[docs/12]、[converter/TASK-BRIEF.md]、[converter/reports/acceptance.md]、[docs/17 D-70/D-81]、[docs/22]、[docs/23]；本次自读页面图 `work/agent-own-read/`。
+

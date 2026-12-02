@@ -188,6 +188,7 @@ PostgreSQL 17 · recruitment schema · 0001→0025 migrations
 - **S6 参考切片**：早期 `docs/11/12/22` 设计仍正确（保真/诚实/稳定/下游可用 + 五层故障注入 + 13 项验收）；但历史验收是 2026-11-12 旧仓一次性执行，当前 CI 仅 compile、corpus acceptance 条件跳过；`docs/19` 权威契约只在未合入分支，需恢复或 supersede。
 - **三处错位**：对象偏 payload；证据轴倒挂（L3/L4/live 空、fixture 当质量）；节奏错位（G0 smoke 当质量门、`L3_MODEL_NOT_CONFIGURED` 当通过、G1/G2 未接、Tier1/2 未进 CI）。
 - **闭环顺序**：Phase 1 定对象/证据标准（S6→S7/S9/S10）→ Phase 2 修门禁语义 → Phase 3 补 live/L3/Tier1-2/counter → Phase 4 baseline/G1/G2/G3。**Phase 1 未完成前不排 L3/live 实现 lane。**
+- **REAL_13 根因（D-216 补记，2026-12-02）**：文本型 PDF（3 页/3,245 字符/0 图片）因第 1 页 4 个未解码图标字形触发 D-98 整页 OCR，恢复后姓名/手机/邮箱的 `provenance` 变成 `ocr`；转换器字段仍是 present（手机 18119956360、邮箱 zgtl113@outlook.com），但 S6 按 D-67（只有 native_text 可自动归并）判 `MATERIAL_ATTRIBUTION_UNKNOWN`。**D-98 × D-67 交互缺陷**，不是图片型问题。REAL_19/20（同为文本型）解析 complete、非简历判定正确，Live Run 04 失败是判分器工件。
 - **解析板块未通过验收（D-216，2026-12-02，事故复盘）**：当时“13/13、84 份/553 页、真实语料 51/51”只是 **converter 文本层**的验收；按“解析板块=把一切输入（PDF/Word/扫描/图片/加密/损坏/非简历）准确读出并转成可用事实，含 OCR/视觉/模型/人工兜底”的定义，模型兜底 D-70 仍 BLOCKED（0 次真实读取）、Agent 视觉补读从未自动触发（docs/22），**板块不通过**。2026-12-02 用非项目解析路径自读 5 份真实材料：REAL_13（诸葛童琳，手机/邮箱肉眼可读）被判“材料不可归因”，REAL_17/18 扫描件视觉可读但系统 0 字符，REAL_19/20 非简历识别正确——3/5 应读出却失败。裁定：板块重验收改为“输入矩阵 × 结果”，视觉补读必须真实跑一次，REAL_13 立 P0 缺陷；禁止再用“13/13”代表解析板块。详见 `docs/17` D-216。
 - **Live Run 04 终验收官（D-215，2026-12-02）**：`main@5cbc6d3`（PR #152+#153）+ 私有库 `ec8762a`；零补丁 26 例 **20/26（76.9%）**：固定 6/6（含 FC-S4-BRIEF 转绿）、校招 5/5、社招 6/6、跨岗 3/5、扫描/干扰 0/4（回答均为 REVIEW_UNREADABLE，属判分器 `noFalseReject`/`notMissing` 工件；修正后 **25/26**）。唯一真实业务分歧：REAL_14（2026 届）被判 REJECT，云端期望 HOLD，待产品拍板。模型环境：HY4-free 已从 OpenCode Go 下线，本轮改用 `deepseek-v4.1-flash`（profile 配置，零代码补丁）。证据 `@6166ea5`，Issue #154 已回执。
 - **Live Run 03：云端亲选 20 份真实简历双赛道强判分（D-214，2026-11-30）**：`main@97c21bb` + 私有库 curate `073768e`；PG17 `ra_live03` 双岗（校招 `AIPM-2027-GEN-001` / 社招 `AI-PM-001`）人工批准；S6 入库 15/20（5 份 MATERIAL_ATTRIBUTION_UNKNOWN 走 `absolute_path`）；同人改版重投接口 PASS（REUSED+APPENDED，DB 为同人两条 resume 各 v1）；Live Run 03 **16/26（61.5%）**：校招 5/5、社招 1/6、跨岗 2/5、扫描 3/4、固定 5/6；社招等 8 例仅因判分器 UUID 工件挂（忽略后 24/26）。真实误判：REAL_20 非简历干扰件被 REJECT（应 REVIEW_UNREADABLE）、REAL_08 硬门槛边界被判 REJECT（期望 HOLD，需拍板）。证据 `@4482e3e`，Issue #150 已回执。
@@ -326,6 +327,7 @@ gh pr view 94
 - 页面规范：`design/v4/*.md`、`TESTID-MANIFEST.md`
 - 机检/真机：`scripts/*`、`work/d5/fullpage/*`、`work/d5/e2e-live/scripts/*`
 - 证据：`evidence/<topic-date>/`
+
 
 
 
