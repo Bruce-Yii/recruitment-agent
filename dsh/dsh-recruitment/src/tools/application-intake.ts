@@ -688,22 +688,28 @@ const VISION_TRIGGER_CODES: ReadonlySet<string> = new Set([
 ])
 
 /** 从 converter 输出里取需要视觉补读的 page（`pdf_no_text` 没有页号时按总页数展开）。 */
-function visionPagesOf(output: ConverterOutput): number[] {
-  const pages = new Set<number>()
-  for (const issue of output.issues ?? []) {
+export function visionPagesOf(output: ConverterOutput): number[] {
+  const triggered = (output.issues ?? []).filter((issue): issue is { code: string, location?: unknown } => {
     const code = typeof issue.code === 'string' ? issue.code : ''
-    if (!VISION_TRIGGER_CODES.has(code)) continue
+    return VISION_TRIGGER_CODES.has(code)
+  })
+  // P0（Issue #165 返工）：没有任何触发码时必须返回空数组。
+  // 健康文本 PDF 绝不能因为 `meta.pages` 存在就被当成“需要全页视觉兜底”。
+  if (triggered.length === 0) return []
+  const pages = new Set<number>()
+  for (const issue of triggered) {
     const location = issue.location as { page?: unknown } | undefined
     const page = location && typeof location.page === 'number' ? location.page : NaN
     if (Number.isInteger(page) && page >= 1) pages.add(page)
   }
-  if (pages.size === 0) {
-    const total = output.meta?.pages
-    if (typeof total === 'number' && Number.isInteger(total) && total > 0) {
-      for (let page = 1; page <= total; page += 1) pages.add(page)
-    }
+  if (pages.size > 0) return [...pages].sort((a, b) => a - b)
+  // 只有文档级 `pdf_no_text`（没有页号）才允许按读取器声明的总页数展开。
+  const wholeDocumentUnread = triggered.some((issue) => issue.code === 'pdf_no_text')
+  const total = output.meta?.pages
+  if (wholeDocumentUnread && typeof total === 'number' && Number.isInteger(total) && total > 0) {
+    return Array.from({ length: total }, (_, index) => index + 1)
   }
-  return [...pages].sort((a, b) => a - b)
+  return []
 }
 
 /**

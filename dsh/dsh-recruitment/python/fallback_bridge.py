@@ -249,7 +249,7 @@ _TRIGGER_CODES = {"unread_visual_page", "pdf_no_text", "pdf_text_encoding_unread
 _RECOVERED_CODE = "pdf_page_recovered_by_model_read"
 
 
-def _recovered_document(result: dict, applied_pages, model: str) -> dict:
+def _recovered_document(result: dict, applied_pages, model: str, resume_fields_module) -> dict:
     import copy
 
     out = copy.deepcopy(result)
@@ -282,65 +282,47 @@ def _recovered_document(result: dict, applied_pages, model: str) -> dict:
     )
     if not out["needs_visual"] and out.get("completeness") == "unverified":
         out["completeness"] = "partial"
-    _derive_contacts_from_model_read(out, pages)
+    _derive_contacts_from_model_read(out, resume_fields_module)
     out["fallback"] = {"recovered_pages": sorted(pages), "model": model}
     return out
 
 
-_PHONE_RE = re.compile(r"(?<!\d)(?:\+?86[\s-]?)?(?:1[3-9]\d{9}|\d{10,15})(?!\d)")
-_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-
-
-def _derive_contacts_from_model_read(result: dict, pages: set) -> None:
+def _derive_contacts_from_model_read(result: dict, resume_fields_module) -> None:
     """After a verified model read, surface contacts as ``provenance=model_read``.
 
-    D-67 still applies: these values must never auto-merge/link an existing
-    candidate (S6 treats non-native provenance as weak). This helper only makes
-    the *reading* visible instead of pretending the contact was never read.
+    Reuses ``converter/src/resume_fields.py::analyze`` (the same extractor the
+    native read uses) instead of a second hand-written phone regex. D-67 still
+    applies: these values never auto-merge/link an existing candidate.
     """
     blocks = result.get("blocks") or []
-    model_blocks = [
-        b for b in blocks
-        if isinstance(b, dict) and b.get("provenance") == "model_read"
-    ]
-    if not model_blocks:
+    if not any(isinstance(b, dict) and b.get("provenance") == "model_read" for b in blocks):
         return
-    found = {}
-    for block in model_blocks:
-        text = block.get("text") or ""
-        if not isinstance(text, str):
-            continue
-        page = (block.get("location") or {}).get("page") if isinstance(block.get("location"), dict) else None
-        for kind, pattern in (("phone", _PHONE_RE), ("email", _EMAIL_RE)):
-            if kind in found:
-                continue
-            match = pattern.search(text)
-            if match:
-                found[kind] = {
-                    "value": match.group(0),
-                    "page": page if isinstance(page, int) else None,
-                    "quote": match.group(0),
-                }
-    if not found:
-        return
+    meta = result.get("meta") if isinstance(result.get("meta"), dict) else {}
+    analyzed = resume_fields_module.analyze(
+        blocks,
+        page_info=meta.get("page_info") or [],
+        page_count=meta.get("pages") or 0,
+        source_sha256=meta.get("source_sha256") or "",
+        issues_before=result.get("issues") or [],
+    )
+    analyzed_fields = analyzed.get("fields") or {}
     fields = result.get("fields") or {}
-    screening = result.get("screening") or {}
-    for kind, hit in found.items():
+    found: list[str] = []
+    for kind in ("phone", "email"):
+        entry = analyzed_fields.get(kind)
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("state") != "present" or entry.get("provenance") != "model_read":
+            continue
         current = fields.get(kind) if isinstance(fields.get(kind), dict) else {}
         if current.get("state") == "present" and current.get("provenance") == "native_text":
             continue  # native reading wins; never overwrite it
-        fields[kind] = {
-            "state": "present",
-            "value": hit["value"],
-            "evidence": [{
-                "page": hit["page"],
-                "bbox": None,
-                "text": hit["quote"],
-            }],
-            "provenance": "model_read",
-            "reason": "read_by_vision_fallback",
-        }
+        fields[kind] = entry
+        found.append(kind)
+    if not found:
+        return
     result["fields"] = fields
+    screening = result.get("screening") if isinstance(result.get("screening"), dict) else {}
     eligible = []
     manual = []
     for kind in ("phone", "email"):
@@ -352,15 +334,15 @@ def _derive_contacts_from_model_read(result: dict, pages: set) -> None:
             eligible.append(kind)
         else:
             manual.append({"field": kind, "reason": f"provenance={provenance or 'unknown'}"})
-    if eligible or manual or "phone" in found or "email" in found:
-        screening["identity_merge_eligible"] = eligible
-        screening["identity_manual_review"] = manual
-        result["screening"] = screening
+    screening["identity_merge_eligible"] = eligible
+    screening["identity_manual_review"] = manual
+    result["screening"] = screening
 
 
 def _op_fallback(page_image_module, merge_module, cli_module, request: dict) -> dict:
     from fallback import model_reader as model_reader_module
     from fallback import pipeline as pipeline_module
+    from src import resume_fields as resume_fields_module
 
     pdf = _require_str(request, "pdf")
     config = model_reader_module.vision_config_from_env()
@@ -405,7 +387,7 @@ def _op_fallback(page_image_module, merge_module, cli_module, request: dict) -> 
         record.get("page") for record in (report.get("applied") or [])
         if isinstance(record, dict) and isinstance(record.get("page"), int)
     ]
-    document = _recovered_document(merged, applied, config["model"])
+    document = _recovered_document(merged, applied, config["model"], resume_fields_module)
     return {
         "ok": True,
         "fallback": {

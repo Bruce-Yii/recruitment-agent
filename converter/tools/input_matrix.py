@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -20,18 +21,49 @@ from pathlib import Path
 
 CONVERTER_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = CONVERTER_ROOT.parent
-PRIVATE = Path(os.environ.get("RECRUITMENT_RESUMES_PRIVATE", r"D:\12412\dsh工作区\projects\recruitment-resumes-private"))
+_private_env = os.environ.get("RECRUITMENT_RESUMES_PRIVATE", "").strip()
+if not _private_env:
+    raise SystemExit(
+        "RECRUITMENT_RESUMES_PRIVATE is required (absolute path to the private resume repo); "
+        "refusing to guess a machine-local path"
+    )
+PRIVATE = Path(_private_env)
 PYTHON = os.environ.get("RECRUITMENT_PYTHON_BIN", sys.executable)
 
 READABLE = "READABLE"
 MODEL_RECOVERED = "MODEL_RECOVERED"
 NON_RESUME = "NON_RESUME"
+NEEDS_REVIEW = "NEEDS_REVIEW"  # 看起来像简历但字段抽取失败/未命中 -> 交人工，绝不谎报 NON_RESUME
 UNREADABLE = "UNREADABLE"
 BLOCKED = "BLOCKED"
 
 TRIGGER = {"unread_visual_page", "pdf_no_text", "pdf_text_encoding_unread"}
 FATAL = {"reader_failed", "reader_timeout", "encrypted_pdf"}
 NON_RESUME_CODES = {"pdf_damaged_repaired"}
+# 简历章节/结构标记：命中才说明“这像是简历”，字段缺失只能判 NEEDS_REVIEW。
+# 英文单词要组合判断：PRD 里出现一个 `Skills` 不代表是简历，必须同时有
+# Profile/Resume/CV + Education/Experience/Employment/Coursework 的结构。
+_ZH_RESUME_MARKERS = re.compile(
+    r"教育经历|教育背景|工作经历|工作经验|项目经历|实习经历|求职意向|自我评价|"
+    r"专业技能|个人优势|简历",
+)
+_EN_RESUME_STRUCT = re.compile(r"\b(?:Education|Experience|Employment|Coursework)\b", re.I)
+_EN_RESUME_HEAD = re.compile(r"\b(?:Profile|Resume|Curriculum\s+Vitae|CV)\b", re.I)
+
+
+# 明确的非简历文档抬头：即使正文里出现“教育/工作”等词，也不能改成 NEEDS_REVIEW。
+_EXPLICIT_NON_RESUME = re.compile(
+    r"AI\s*学习宝典|产品需求文档|需求说明书|需求编号|问卷目的|行业调研|复诊报告|\bPRD\b",
+    re.I,
+)
+
+
+def _looks_like_resume(text: str) -> bool:
+    if not text:
+        return False
+    if _ZH_RESUME_MARKERS.search(text):
+        return True
+    return bool(_EN_RESUME_HEAD.search(text) and _EN_RESUME_STRUCT.search(text))
 
 
 def run_converter(path: Path, timeout: int = 240) -> dict:
@@ -133,6 +165,17 @@ def classify(path: Path, page_cap: int = 8) -> dict:
     has_body = bool(fields.get("work_experience", {}).get("state") == "present"
                     or fields.get("education", {}).get("state") == "present")
     if not has_contact and not has_body:
+        text = result.get("text") or ""
+        if _EXPLICIT_NON_RESUME.search(text):
+            return {"file": str(path), "state": NON_RESUME,
+                    "reason": "explicit_non_resume_document",
+                    "codes": codes, "chars": chars, "fields": fields, "converter": result,
+                    "elapsed_ms": round((time.perf_counter() - started) * 1000, 1)}
+        if _looks_like_resume(text):
+            return {"file": str(path), "state": NEEDS_REVIEW,
+                    "reason": "resume_like_but_identity/experience_fields_missing",
+                    "codes": codes, "chars": chars, "fields": fields, "converter": result,
+                    "elapsed_ms": round((time.perf_counter() - started) * 1000, 1)}
         return {"file": str(path), "state": NON_RESUME, "reason": "no_candidate_identity_or_resume_sections",
                 "codes": codes, "chars": chars, "fields": fields, "converter": result,
                 "elapsed_ms": round((time.perf_counter() - started) * 1000, 1)}

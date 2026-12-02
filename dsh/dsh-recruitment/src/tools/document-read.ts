@@ -78,6 +78,8 @@ interface BlockValue {
   readonly order: number
   readonly page: number
   readonly text: string
+  /** 来源：native_text / docling / ocr / agent_read / model_read / human_confirmed。 */
+  readonly provenance: string
 }
 
 /** 输出：一条质量问题的投影（只留人/模型需要的字段）。 */
@@ -557,6 +559,7 @@ async function readOne(
       order: block.order,
       page: pageOf(block.locator),
       text: block.text,
+      provenance: block.provenance,
     })),
     assessment: {
       completeness: assessment.completeness,

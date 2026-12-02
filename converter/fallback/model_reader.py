@@ -313,8 +313,6 @@ class HttpVisionModel:
             "Content-Type": "application/json",
             "Accept": "application/json",
             "User-Agent": VISION_USER_AGENT,
-            # OpenCode Go 的网关要求会话标识（否则 400 MissingSessionID）。
-            "x-opencode-session": "dsh-recruitment-vision",
         }
         headers.update(self.config.get("extra_headers") or {})
         request = urllib.request.Request(

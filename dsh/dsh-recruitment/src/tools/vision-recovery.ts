@@ -73,10 +73,16 @@ export async function recoverWithVision(
   if (typeof rawDocument !== 'object' || rawDocument === null || Array.isArray(rawDocument)) {
     return { available: false, document: null, reason: 'model_unavailable', report: response, rawDocument: null }
   }
-  const content = mapConverterToDocumentContent(
+  const mapped = mapConverterToDocumentContent(
     rawDocument as Parameters<typeof mapConverterToDocumentContent>[0],
     { media_type: 'application/pdf' },
   )
+  // merge 故意不改原生 `text`；但 DocumentContent 的字符保真要求 text 与 blocks 同源。
+  // 这里用 blocks 重算 text（model_read 块只追加、不改原生块），不伪造任何字符。
+  const content: DocumentContent = {
+    ...mapped,
+    text: mapped.blocks.map((block) => block.text).join('\n'),
+  }
   return {
     available: true,
     document: content,
