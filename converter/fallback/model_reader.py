@@ -240,7 +240,7 @@ DEFAULT_TIMEOUT_MS = 120_000
 # Reasoning models (e.g. deepseek-v4.1-flash) spend most tokens on hidden reasoning
 # before emitting `content`; 4000 was observed to finish with finish_reason=length and
 # an EMPTY content. 8192 leaves room for both the reasoning trace and the transcription.
-DEFAULT_MAX_TOKENS = 8192
+DEFAULT_MAX_TOKENS = 16_384
 VISION_USER_AGENT = "dsh-recruitment-vision/1.0"
 
 

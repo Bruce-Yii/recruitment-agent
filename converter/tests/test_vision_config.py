@@ -83,7 +83,7 @@ def test_max_tokens_defaults_and_clamps_for_reasoning_models():
     cfg = model_reader.vision_config_from_env(base)
     assert cfg is not None
     # 推理模型（deepseek-v4.1-flash）会先消耗 reasoning tokens；4000 会 finish=length 且 content 为空。
-    assert cfg["max_tokens"] == 8192
+    assert cfg["max_tokens"] == 16_384
     low = model_reader.vision_config_from_env({**base, "RECRUITMENT_VISION_MAX_TOKENS": "100"})
     assert low is not None and low["max_tokens"] == 512
     high = model_reader.vision_config_from_env({**base, "RECRUITMENT_VISION_MAX_TOKENS": "999999"})
