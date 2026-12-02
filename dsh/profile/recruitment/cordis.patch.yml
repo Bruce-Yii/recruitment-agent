@@ -13,7 +13,7 @@
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
     provider: trae-local
-    model: cn:deepseek-v4.1-flash
+    model: cn:DeepSeek-V4.1-Flash-1017-max
 - id: llm-pi-ai
   name: "@deepseek-ai/dsh-llm-pi-ai"
   config:
@@ -86,9 +86,9 @@
         api: openai-completions
         baseURL: http://localhost:7865/v1
         models:
-          - id: cn:deepseek-v4.1-flash
-            name: DeepSeek V4.1 Flash (Trae)
-            contextWindow: 200000
+          - id: cn:DeepSeek-V4.1-Flash-1017-max
+            name: DeepSeek-V4.1-Flash-1017 (Trae 企业池)
+            contextWindow: 1000000
             maxTokens: 32000
             input:
               - text
@@ -291,7 +291,7 @@
           enabled: true
           worker_profile: recruitment-worker
           runtime_version: '0.2.2-rc.3'
-          model_route: 'trae-local/cn:deepseek-v4.1-flash'
+          model_route: 'trae-local/cn:DeepSeek-V4.1-Flash-1017-max'
           # D5/复核：worker 工作目录禁止回退到进程 cwd（旧仓库）；由部署环境显式钉住。
           workspace_root: ${RECRUITMENT_WORKSPACE_ROOT}
           # G1（事件自动驱动）：插件进程内用专用连接持有 PG 咨询锁

@@ -11,7 +11,7 @@
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
     provider: trae-local
-    model: cn:deepseek-v4.1-flash
+    model: cn:DeepSeek-V4.1-Flash-1017-max
 - id: llm-pi-ai
   name: "@deepseek-ai/dsh-llm-pi-ai"
   config:
@@ -84,9 +84,9 @@
         api: openai-completions
         baseURL: http://localhost:7865/v1
         models:
-          - id: cn:deepseek-v4.1-flash
-            name: DeepSeek V4.1 Flash (Trae)
-            contextWindow: 200000
+          - id: cn:DeepSeek-V4.1-Flash-1017-max
+            name: DeepSeek-V4.1-Flash-1017 (Trae 企业池)
+            contextWindow: 1000000
             maxTokens: 32000
             input:
               - text
