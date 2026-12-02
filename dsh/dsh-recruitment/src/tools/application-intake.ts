@@ -47,11 +47,14 @@ import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 
+import { randomUUID } from 'node:crypto'
+import { basename } from 'node:path'
 import { contractError, digestOf, type ContractErrorCode } from './contract.ts'
 import { parseContractArgs, toParameterSchema, type ParamMap } from './args.ts'
 import type { ReadonlyToolDefinition, TextBlock } from './definition.ts'
 import { RecruitmentToolError } from './errors.ts'
 import { isVisionConfigured, recoverWithVision } from './vision-recovery.ts'
+import { isParsePipelineConfigured, runParsePipeline } from './parse-pipeline.ts'
 // 事件名只从 `src/runtime/event-types.ts` 取（唯一权威注册表）：发射方与路由方
 // 引同一份常量，`test/runtime/event-types.test.ts` 扫描本文件的发射点做机检。
 import { EVENT_TYPES } from '../runtime/event-types.ts'
@@ -2468,6 +2471,84 @@ function toIntakeReadError(error: unknown): never {
  * @param cfg - 已解析的 converter + database 配置。
  * @param deps - 可选依赖：`identity` 由 `src/index.ts` 装配（产品路径）；缺省 = 测试兼容。
  */
+function pipelineToConverterOutput(result: import('./parse-pipeline.ts').PipelineResult): ConverterOutput {
+  const candidate = result.candidate ?? {}
+  const fieldEntry = (field: { value: string, quote: string, page: number } | null | undefined):
+    { state: string, value: string | null, provenance: string, reason: string, evidence: unknown[] } => {
+    if (!field) return { state: 'absent', value: null, provenance: 'native_text', reason: 'not_in_resume', evidence: [] }
+    return {
+      state: 'present', value: field.value, provenance: 'native_text', reason: 'read_by_minimal_pipeline',
+      evidence: [{ page: field.page, bbox: null, text: field.quote }],
+    }
+  }
+  const listValue = (entries: readonly { summary?: string }[] | undefined): string | null => {
+    if (!entries || entries.length === 0) return null
+    const joined = entries.map((entry) => entry.summary ?? '').filter(Boolean).join('\n')
+    return joined === '' ? null : joined
+  }
+  const text = result.pages.map((page) => page.text).join('\n')
+  return {
+    text,
+    chars: text.length,
+    meta: { source_sha256: result.source_sha256, source_name: 'minimal-pipeline',
+            pages: result.page_count, backend: 'minimal-pipeline', reader_version: '1.0.0' },
+    completeness: 'complete',
+    needs_visual: false,
+    issues: [],
+    blocks: result.pages.map((page) => ({
+      kind: 'paragraph',
+      text: page.text,
+      location: { page: page.page },
+      provenance: page.source === 'vision' ? 'model_read' : 'native_text',
+    })),
+    fields: {
+      name: fieldEntry(candidate.name),
+      phone: fieldEntry(candidate.phone),
+      email: fieldEntry(candidate.email),
+      work_experience: {
+        state: listValue(candidate.work_experience) ? 'present' : 'absent',
+        value: listValue(candidate.work_experience),
+        provenance: 'native_text', reason: 'read_by_minimal_pipeline', evidence: [],
+      },
+      education: {
+        state: listValue(candidate.education) ? 'present' : 'absent',
+        value: listValue(candidate.education),
+        provenance: 'native_text', reason: 'read_by_minimal_pipeline', evidence: [],
+      },
+    },
+    screening: { identity_merge_eligible: ['phone', 'email'], identity_manual_review: [] },
+  }
+}
+
+async function persistPendingReview(
+  client: DatabaseClient,
+  database: ResolvedDatabaseConfig,
+  result: import('./parse-pipeline.ts').PipelineResult,
+  sourceName: string,
+): Promise<{ runId: string, reviewId: string }> {
+  const runId = randomUUID()
+  const reviewId = randomUUID()
+  await client.query(
+    `insert into recruitment.conversion_run
+       (id, tenant_id, source_sha256, source_name, converter_version, status, completeness,
+        needs_visual, issue_codes, pages, blocks, elapsed_ms, started_at, finished_at, recorded_at, result_json)
+     values ($1::uuid, $2::uuid, $3, $4, 'minimal-pipeline/1.0.0', 'QUARANTINED', 'partial',
+             true, ARRAY['pending_review'], $5, $6, $7, now(), now(), now(), $8::jsonb)`,
+    [runId, database.tenant_id, result.source_sha256, sourceName, result.page_count,
+     result.pages.length, Math.round(result.elapsed_ms), JSON.stringify(result)],
+  )
+  await client.query(
+    `insert into recruitment.review_queue
+       (id, tenant_id, run_id, status, machine_result, reason, deadline, opened_at)
+     values ($1::uuid, $2::uuid, $3::uuid, 'QUEUED', $4::jsonb, $5, now() + interval '7 day', now())`,
+    [reviewId, database.tenant_id, runId,
+     JSON.stringify({ terminal_state: result.terminal_state, reason: result.reason,
+                      candidate: result.candidate, coverage: result.coverage }),
+     'PENDING_REVIEW: 视觉兜底或原生身份字段不足，需人工确认'],
+  )
+  return { runId, reviewId }
+}
+
 export function createApplicationIntakeTool(
   cfg: IntakeToolConfig,
   deps: ToolActorDeps = {},
@@ -2585,19 +2666,50 @@ export function createApplicationIntakeTool(
       } catch (error) {
         toIntakeReadError(error)
       }
-      let output: ConverterOutput
-      try {
-        output = await runConverter(cfg.converter, source.real_path)
-      } catch (error) {
-        throw contractError('READER_FAILED', {
-          reason_code: 'CONVERTER_FAILED',
-          message: 'converter 子进程读取失败（文件损坏/加密/超时）',
-          detail: { error: error instanceof Error ? error.message.slice(0, 300) : 'unknown' },
-        })
-      }
-      // Issue #165 PR-B：读不出正文/扫描页时先走真实视觉兜底（未配置即原样返回）。
       const execSignal = (exec as { signal?: AbortSignal } | undefined)?.signal
-      output = await applyVisionRecoveryToOutput(output, source.real_path, cfg.converter, execSignal)
+      let output: ConverterOutput
+      if (isParsePipelineConfigured()) {
+        const pipeline = await runParsePipeline(cfg.converter, source.real_path, execSignal)
+        if (pipeline.terminal_state === 'NON_RESUME' || pipeline.terminal_state === 'UNREADABLE') {
+          throw contractError(pipeline.terminal_state, {
+            reason_code: pipeline.terminal_state,
+            message: pipeline.terminal_state === 'NON_RESUME'
+              ? '这不是简历，S6 直接拦截（不写候选人/申请）'
+              : '材料读不出（加密/损坏/无文本），S6 不写候选人/申请',
+            detail: { terminal_state: pipeline.terminal_state, reason: pipeline.reason,
+                      coverage: pipeline.coverage },
+          })
+        }
+        if (pipeline.terminal_state === 'PENDING_REVIEW') {
+          const pool = createPool(cfg.database)
+          try {
+            const pending = await withActor(pool, database.actor_id, async (client) =>
+              persistPendingReview(client, database, pipeline, basename(source.real_path)))
+            throw contractError('PENDING_REVIEW', {
+              reason_code: 'PENDING_REVIEW',
+              message: '简历已读出但来源是视觉兜底或身份字段不足，已进入待人工确认队列（未自动合并旧候选人）',
+              detail: { terminal_state: 'PENDING_REVIEW', review_item_id: pending.reviewId,
+                        run_id: pending.runId, candidate: pipeline.candidate,
+                        coverage: pipeline.coverage },
+            })
+          } finally {
+            await closePool(pool)
+          }
+        }
+        output = pipelineToConverterOutput(pipeline)
+      } else {
+        try {
+          output = await runConverter(cfg.converter, source.real_path)
+        } catch (error) {
+          throw contractError('READER_FAILED', {
+            reason_code: 'CONVERTER_FAILED',
+            message: 'converter 子进程读取失败（文件损坏/加密/超时）',
+            detail: { error: error instanceof Error ? error.message.slice(0, 300) : 'unknown' },
+          })
+        }
+        // Issue #165 PR-B：读不出正文/扫描页时先走真实视觉兜底（未配置即原样返回）。
+        output = await applyVisionRecoveryToOutput(output, source.real_path, cfg.converter, execSignal)
+      }
       let material = buildMaterial(source.real_path, output, source.media_type)
       // 可选：消费 Agent 的结构化结果。**必须在开事务之前**完成校验，
       // 这样被拒的结构化结果一行都不写（与身份拒绝同一口径）。

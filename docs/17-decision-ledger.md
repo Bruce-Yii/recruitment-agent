@@ -2441,3 +2441,14 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **验证**：插件文档/恢复/视觉测试 196 passed；converter 147 passed / 28 declared skips；`tsc --noEmit` 0；PR #173 CI 5/5。
   **证据**：私有库 `Bruce-Yii/recruitment-agent-evidence@d10c16e0bfce442221289a5df61cdea76d3b28ab`，目录 `parser-cut1-verify-2026-12-02/rework/`（27 份明细、TS 原始输出、矩阵、77 批跑、MANIFEST）。
   **边界**：批量每份视觉兜底上限 2 页（有界采样，产品真链路无上限；覆盖率字段待补）；model_read 联系方式为弱身份，intake REVIEW；CI 无凭据时真实模型测试为声明式 skip。Issue #165 保持 OPEN 待云端复审。
+
+- **D-221（2026-12-02，总控；Issue #165 路线 A 重构 · PR-1：极简 3 层解析管道；关联 D-217/D-220）**
+  **裁定**：放弃在现有 ~5,000 行多层状态机与正则引擎上继续打补丁。解析板块与 D-217 统一口径——**提取器只管出文字，大模型只管语义理解，确定性代码只守防幻觉与落库铁门**。
+  **PR-1 范围（五件事）**：
+  1. **清毒瘤**：删除 `converter/src/resume_fields.py` 的全局裸 `\d{10,15}` 手机号正则；删除 `converter/tools/input_matrix.py` 的 `_EXPLICIT_NON_RESUME` 过拟合词表。
+  2. **Layer 1 薄提取器**（`converter/src/extract.py`）：字节嗅探 PDF/DOCX/RTF/PNG/JPG；PDF 逐页判定原生文本 vs VLM 视觉转写（复用 `page_image.py` + `model_reader.py` + `verify_model_text.py`，DeepSeek v4.1-flash / max_tokens=16384；网关 Header 不写死，由 `RECRUITMENT_VISION_HEADERS_JSON` 注入；同一份 PDF 只解析一次），输出 `{status, reason, media_type, source_sha256, page_count, pages:[{page, source:native|vision, text}]}`。
+  3. **Layer 2 模型理解层**（`parse_resume_with_llm`）：逐页原文一次送 LLM，严格 JSON：`is_resume`、`document_type`、`non_resume_reason`、`candidate{name,phone,email,education[],work_experience[],skills[]}`，核心字段带 `quote` 与 `page`；未配置/调用失败 fail-closed，绝不编造。
+  4. **Layer 3 铁门**：确定性校验 phone/email/name 的 quote 必须真实出现在对应页原文（空白/短横线归一化），并按 `page.source` 强制写 `native|vision`；产品主链路 `recruitment_document_read` / `recruitment_application_intake` 原生输出 4 种终态 **READY / PENDING_REVIEW / NON_RESUME / UNREADABLE**；NON_RESUME 入库层直接拦截、不写候选人/申请；PENDING_REVIEW（含 REAL_17/18 视觉兜底）真实落 `conversion_run` + `review_queue` 待人工确认，HR 可查、不自动合并旧候选人，兼容 S7–S10。
+  5. **验收**：7 类矩阵（普通文字 PDF / 坏字形 REAL_13 / 纯图扫描 REAL_17/18 / DOCX+RTF / 纯英文 odoo_samples-11 / 非简历 REAL_19/20 / 加密+损坏）走真实 3 层产品管道；77 份批量必须输出 `planned_vision_pages / actual_vision_pages` 覆盖率，不隐藏截断；端到端真跑（真实 DeepSeek + 真实 PG）：REAL_13 READY 且 0 视觉调用、姓名/手机/邮箱/教育/工作经历原生入库；REAL_17/18 PENDING_REVIEW 落库待确认；REAL_19/20 NON_RESUME 零候选人；odoo_samples-11 完整读出英文姓名/教育/经历；PR-1 CI 全绿后合入，公开库不放真实个资，原始 JSON 推私有证据库并回 SHA。PR-2 再删旧代码。
+  **执行状态**：本裁决写入后开始实施；验收由产品负责人逐行复审，未过复审前不得称“完成”。
+

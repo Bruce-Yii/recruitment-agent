@@ -367,3 +367,68 @@ def make_http_model_call(environ=None) -> "callable":
             )
         return unavailable
     return HttpVisionModel(config)
+
+
+def complete_text(prompt: str, *, config: dict | None = None,
+                  max_tokens: int | None = None, timeout_ms: int | None = None) -> str:
+    """One text-only completion through the same env-configured endpoint.
+
+    Used by the minimal pipeline's Layer 2 (semantic understanding). No image is
+    sent; the model must be configured with ``RECRUITMENT_VISION_*`` (same
+    endpoint/key/model as the vision adapter) so there is exactly one model
+    configuration to audit.
+    """
+    cfg = config or vision_config_from_env()
+    if cfg is None:
+        raise ModelUnavailable(
+            "model_unavailable",
+            "LLM endpoint is not configured (RECRUITMENT_VISION_ENDPOINT / "
+            "RECRUITMENT_VISION_API_KEY / RECRUITMENT_VISION_MODEL)",
+            retryable=False,
+        )
+    body = {
+        "model": cfg["model"],
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": max_tokens or cfg.get("max_tokens", DEFAULT_MAX_TOKENS),
+    }
+    headers = {
+        "Authorization": "Bearer " + cfg["api_key"],
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": VISION_USER_AGENT,
+    }
+    headers.update(cfg.get("extra_headers") or {})
+    request = urllib.request.Request(
+        cfg["endpoint"], data=json.dumps(body).encode("utf-8"), headers=headers, method="POST",
+    )
+    timeout_s = max(5.0, (timeout_ms or cfg["timeout_ms"]) / 1000.0)
+    payload = None
+    last_exc = None
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout_s) as response:
+                payload = response.read()
+            last_exc = None
+            break
+        except urllib.error.HTTPError as exc:
+            raise ModelUnavailable("model_call_failed", f"LLM endpoint returned HTTP {exc.code}",
+                                   cause_type="HTTPError", retryable=exc.code in (408, 425, 429) or exc.code >= 500) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_exc = exc
+            if attempt == 0:
+                time.sleep(1.5)
+                continue
+    if payload is None:
+        exc = last_exc
+        raise ModelUnavailable("model_timeout" if "timed out" in str(exc).lower() else "model_call_failed",
+                               f"LLM endpoint is not reachable: {exc}", cause_type=type(exc).__name__) from exc
+    try:
+        decoded = json.loads(payload.decode("utf-8"))
+        content = decoded["choices"][0]["message"].get("content")
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        raise ModelUnavailable("model_call_failed",
+                               "LLM endpoint returned a response without choices[0].message.content",
+                               cause_type=type(exc).__name__) from exc
+    if not isinstance(content, str):
+        raise ModelUnavailable("model_call_failed", "LLM endpoint returned non-text content")
+    return content.strip()
