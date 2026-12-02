@@ -235,7 +235,12 @@ ENV_API_KEY = "RECRUITMENT_VISION_API_KEY"
 ENV_MODEL = "RECRUITMENT_VISION_MODEL"
 ENV_TIMEOUT_MS = "RECRUITMENT_VISION_TIMEOUT_MS"
 ENV_HEADERS_JSON = "RECRUITMENT_VISION_HEADERS_JSON"
+ENV_MAX_TOKENS = "RECRUITMENT_VISION_MAX_TOKENS"
 DEFAULT_TIMEOUT_MS = 120_000
+# Reasoning models (e.g. deepseek-v4.1-flash) spend most tokens on hidden reasoning
+# before emitting `content`; 4000 was observed to finish with finish_reason=length and
+# an EMPTY content. 8192 leaves room for both the reasoning trace and the transcription.
+DEFAULT_MAX_TOKENS = 16_384
 VISION_USER_AGENT = "dsh-recruitment-vision/1.0"
 
 
@@ -252,6 +257,11 @@ def vision_config_from_env(environ=None) -> dict | None:
     except (TypeError, ValueError):
         timeout_ms = DEFAULT_TIMEOUT_MS
     timeout_ms = max(5_000, min(300_000, timeout_ms))
+    try:
+        max_tokens = int(str(env.get(ENV_MAX_TOKENS) or DEFAULT_MAX_TOKENS).strip())
+    except (TypeError, ValueError):
+        max_tokens = DEFAULT_MAX_TOKENS
+    max_tokens = max(512, min(32_768, max_tokens))
     extra = {}
     raw_headers = str(env.get(ENV_HEADERS_JSON) or "").strip()
     if raw_headers:
@@ -268,6 +278,7 @@ def vision_config_from_env(environ=None) -> dict | None:
         "api_key": api_key,
         "model": model,
         "timeout_ms": timeout_ms,
+        "max_tokens": max_tokens,
         "extra_headers": extra,
     }
 
@@ -295,7 +306,7 @@ class HttpVisionModel:
                     {"type": "image_url", "image_url": {"url": data_uri}},
                 ],
             }],
-            "max_tokens": 4000,
+            "max_tokens": self.config.get("max_tokens", DEFAULT_MAX_TOKENS),
         }
         headers = {
             "Authorization": "Bearer " + self.config["api_key"],

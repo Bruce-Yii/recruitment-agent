@@ -2409,3 +2409,5 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **测试**：converter `145 passed / 28 declared skips`（含真实模型测试被声明式跳过时明确不是通过）；插件相关 `66 passed`；`tsc --noEmit` 0；PR #169 CI 5/5。
   **证据（私有库）**：`Bruce-Yii/recruitment-agent-evidence@4c948827aeb0b5236ca2f19b5d0cb263312288c6`，目录 `parser-cut1-verify-2026-12-02/`（step1 REAL_13 原始 JSON+DB 读回、step2 REAL_17/18 fallback、matrix、five-files、batch77、测试日志、MANIFEST）。
   **边界**：模型读出的联系方式是弱标识（intake REVIEW）；CI 无视觉凭据时真实模型测试为声明式 skip（本机已真跑）；Issue #165 保持 OPEN，后续按 4 种终态与批量策略继续收口。
+
+  **补记（2026-12-02，DeepSeek v4.1-flash 视觉澄清）**：此前误判“DeepSeek v4.1 不能识图”，实为 **max_tokens 太小被 reasoning tokens 吃光**（`finish_reason=length`、`content` 为空）。`deepseek-v4.1-flash` 实际能读整页简历（REAL_17 读出 2,193 字符含邮箱/电话）；默认 `RECRUITMENT_VISION_MAX_TOKENS` 调整为 **16384**（夹 512..32768），并保留模型可配置。复测：7 类矩阵 8/8 PASS、5 份真文件 READABLE 1 / MODEL_RECOVERED 2 / NON_RESUME 2、77 份批跑 READABLE 48 / NON_RESUME 27 / MODEL_RECOVERED 2 / UNREADABLE 0（全部由 `deepseek-v4.1-flash` 完成视觉兜底）。
