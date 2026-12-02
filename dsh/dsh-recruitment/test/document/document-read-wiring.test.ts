@@ -365,7 +365,7 @@ test('工具入口：人工步永远不自动执行，只留在 remaining；自�
 // 5. vision_read 不由本工具执行（D-81）：1-based 页号留给 agent，帧号不伪造页码
 // ---------------------------------------------------------------------------
 
-test('工具入口：vision_read 不可执行 → 不调用能力、不伪造成功，1-based 页号留在 remaining', async () => {
+test('工具入口：vision_read 自动执行；模型未配置时 fail-closed（failed，不伪造成功）', async () => {
   const scanned = doc({
     completeness: 'partial',
     issues: [issue('unread_visual_page', '低文本页含图形，视觉内容未读取', { kind: 'pdf', page: 1 })],
@@ -373,13 +373,17 @@ test('工具入口：vision_read 不可执行 → 不调用能力、不伪造成
   const harness = makeTool([outcome(scanned, meta(1, true))])
   const value = await call(harness.tool)
 
-  assert.equal(harness.calls(), 1, 'vision 步没有可注入的能力，不得因此多读一次')
-  assert.equal(value.recovery.execution.executed, 0)
+  assert.equal(harness.calls(), 1, 'vision 步不得因此多读一次')
+  // Issue #165 PR-B：vision_read 由本工具执行；测试环境没有配置 VLM，必须 fail-closed。
+  assert.equal(value.recovery.execution.executed, 1)
   assert.equal(value.recovery.execution.succeeded, 0)
+  assert.equal(value.recovery.execution.failed, 1)
+  assert.equal(value.recovery.execution.steps[0]?.action, 'vision_read')
+  assert.equal(value.recovery.execution.steps[0]?.status, 'failed')
   assert.deepEqual(value.recovery.vision_pages, [1], '补读页号必须是真实的 1-based 页码')
   assert.ok(
     value.recovery.steps.some((step) => step.action === 'vision_read'),
-    'vision_read 步必须原样留在 remaining，等 agent 用 page_image + read_image 接手',
+    '未执行的 vision_read 步必须留在 remaining，交由上层/人工处理',
   )
   assert.equal(value.recovery.blocking, true)
 })
@@ -429,7 +433,8 @@ test('工具入口：PDF 没文字层时按 converter_meta.pages 枚举补读页
 
   assert.equal(value.page_count, 2, '页数必须读 converter_meta.pages（否则扫描件会显示 0 页）')
   assert.deepEqual(value.recovery.vision_pages, [1, 2], '补读页集合按声明的页数枚举，1-based')
-  assert.equal(value.recovery.execution.executed, 0, 'vision_read 不由本工具执行')
+  assert.equal(value.recovery.execution.executed, 1, 'vision_read 会执行；模型未配置时失败（fail-closed）')
+  assert.equal(value.recovery.execution.failed, 1)
 })
 
 // ---------------------------------------------------------------------------

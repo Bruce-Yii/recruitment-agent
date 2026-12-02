@@ -49,6 +49,8 @@ const ADDED_SOFT_CODES: ReadonlySet<string> = new Set([
  */
 const RECOVERY_SOFT_CODES: ReadonlySet<string> = new Set([
   'pdf_text_recovered_by_ocr',
+  // Issue #165 PR-B：视觉兜底补读成功并被机械校验接受；不是失败，也不是 native_text。
+  'pdf_page_recovered_by_model_read',
 ])
 
 /** 一条 issue（只声明用到的键）。 */

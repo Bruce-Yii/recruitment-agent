@@ -210,3 +210,151 @@ def _sha256_of_file(path: Path) -> str:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+# ============================== real HTTP adapter (Issue #165 PR-B) ==============================
+#
+# D-81 取消的是「插件内部再调一次模型」，不是「模型永远不能读图」。Issue #165 要求
+# 视觉兜底必须真实执行；本适配器把「模型调用」做成可由环境变量配置的 HTTP 适配器：
+#   * 端点：RECRUITMENT_VISION_ENDPOINT（OpenAI 兼容 base URL 或完整 /chat/completions）
+#   * 凭据：RECRUITMENT_VISION_API_KEY
+#   * 模型：RECRUITMENT_VISION_MODEL
+#   * 超时：RECRUITMENT_VISION_TIMEOUT_MS（默认 120000，夹在 5000..300000）
+#   * 可选：RECRUITMENT_VISION_HEADERS_JSON（额外请求头的 JSON 对象）
+#
+# 未配置 / 调用失败一律抛 ModelUnavailable（fail-closed），调用方必须降级为
+# model_unavailable，绝不能伪造一次读取。
+
+import base64  # noqa: E402  (append-only section; keep imports local to it)
+import json  # noqa: E402
+import os  # noqa: E402
+import urllib.error  # noqa: E402
+import urllib.request  # noqa: E402
+
+ENV_ENDPOINT = "RECRUITMENT_VISION_ENDPOINT"
+ENV_API_KEY = "RECRUITMENT_VISION_API_KEY"
+ENV_MODEL = "RECRUITMENT_VISION_MODEL"
+ENV_TIMEOUT_MS = "RECRUITMENT_VISION_TIMEOUT_MS"
+ENV_HEADERS_JSON = "RECRUITMENT_VISION_HEADERS_JSON"
+DEFAULT_TIMEOUT_MS = 120_000
+VISION_USER_AGENT = "dsh-recruitment-vision/1.0"
+
+
+def vision_config_from_env(environ=None) -> dict | None:
+    """Read the vision endpoint config; ``None`` means "not configured" (fail-closed)."""
+    env = os.environ if environ is None else environ
+    endpoint = str(env.get(ENV_ENDPOINT) or "").strip()
+    api_key = str(env.get(ENV_API_KEY) or "").strip()
+    model = str(env.get(ENV_MODEL) or "").strip()
+    if not endpoint or not api_key or not model:
+        return None
+    try:
+        timeout_ms = int(str(env.get(ENV_TIMEOUT_MS) or DEFAULT_TIMEOUT_MS).strip())
+    except (TypeError, ValueError):
+        timeout_ms = DEFAULT_TIMEOUT_MS
+    timeout_ms = max(5_000, min(300_000, timeout_ms))
+    extra = {}
+    raw_headers = str(env.get(ENV_HEADERS_JSON) or "").strip()
+    if raw_headers:
+        try:
+            parsed = json.loads(raw_headers)
+            if isinstance(parsed, dict):
+                extra = {str(k): str(v) for k, v in parsed.items()}
+        except (TypeError, ValueError):
+            extra = {}
+    if not endpoint.rstrip("/").endswith("/chat/completions"):
+        endpoint = endpoint.rstrip("/") + "/chat/completions"
+    return {
+        "endpoint": endpoint,
+        "api_key": api_key,
+        "model": model,
+        "timeout_ms": timeout_ms,
+        "extra_headers": extra,
+    }
+
+
+class HttpVisionModel:
+    """OpenAI-compatible multimodal caller (``model_call(prompt, image_path) -> str``)."""
+
+    def __init__(self, config: dict):
+        self.config = config
+
+    def __call__(self, prompt: str, image_path) -> str:
+        try:
+            png = Path(image_path).read_bytes()
+        except OSError as exc:
+            raise ModelUnavailable("model_call_failed", f"rendered page image is not readable: {exc}") from exc
+        if not png:
+            raise ModelUnavailable("model_call_failed", "rendered page image is empty")
+        data_uri = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+        body = {
+            "model": self.config["model"],
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": data_uri}},
+                ],
+            }],
+            "max_tokens": 4000,
+        }
+        headers = {
+            "Authorization": "Bearer " + self.config["api_key"],
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": VISION_USER_AGENT,
+            # OpenCode Go 的网关要求会话标识（否则 400 MissingSessionID）。
+            "x-opencode-session": "dsh-recruitment-vision",
+        }
+        headers.update(self.config.get("extra_headers") or {})
+        request = urllib.request.Request(
+            self.config["endpoint"],
+            data=json.dumps(body).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        timeout_s = max(5.0, self.config["timeout_ms"] / 1000.0)
+        try:
+            with urllib.request.urlopen(request, timeout=timeout_s) as response:
+                payload = response.read()
+        except urllib.error.HTTPError as exc:
+            retryable = exc.code in (408, 409, 425, 429) or exc.code >= 500
+            raise ModelUnavailable(
+                "model_call_failed",
+                f"vision endpoint returned HTTP {exc.code}",
+                cause_type="HTTPError",
+                retryable=retryable,
+            ) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ModelUnavailable(
+                "model_timeout" if "timed out" in str(exc).lower() else "model_call_failed",
+                f"vision endpoint is not reachable: {exc}",
+                cause_type=type(exc).__name__,
+            ) from exc
+        try:
+            decoded = json.loads(payload.decode("utf-8"))
+            message = decoded["choices"][0]["message"]
+            content = message.get("content")
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise ModelUnavailable(
+                "model_call_failed",
+                "vision endpoint returned a response without choices[0].message.content",
+                cause_type=type(exc).__name__,
+            ) from exc
+        if not isinstance(content, str):
+            raise ModelUnavailable("model_call_failed", "vision endpoint returned non-text content")
+        return content.strip()
+
+
+def make_http_model_call(environ=None) -> "callable":
+    """Return a real HTTP model_call, or a fail-closed callable when unconfigured."""
+    config = vision_config_from_env(environ)
+    if config is None:
+        def unavailable(prompt: str, image_path) -> str:  # noqa: ARG001
+            raise ModelUnavailable(
+                "model_unavailable",
+                "vision endpoint is not configured (RECRUITMENT_VISION_ENDPOINT / "
+                "RECRUITMENT_VISION_API_KEY / RECRUITMENT_VISION_MODEL); refusing to fabricate a reading",
+                retryable=False,
+            )
+        return unavailable
+    return HttpVisionModel(config)

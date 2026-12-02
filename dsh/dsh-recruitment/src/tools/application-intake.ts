@@ -51,6 +51,7 @@ import { contractError, digestOf, type ContractErrorCode } from './contract.ts'
 import { parseContractArgs, toParameterSchema, type ParamMap } from './args.ts'
 import type { ReadonlyToolDefinition, TextBlock } from './definition.ts'
 import { RecruitmentToolError } from './errors.ts'
+import { isVisionConfigured, recoverWithVision } from './vision-recovery.ts'
 // 事件名只从 `src/runtime/event-types.ts` 取（唯一权威注册表）：发射方与路由方
 // 引同一份常量，`test/runtime/event-types.test.ts` 扫描本文件的发射点做机检。
 import { EVENT_TYPES } from '../runtime/event-types.ts'
@@ -680,6 +681,74 @@ function identityEvidenceOf(entry: ConverterFieldEntry | undefined): IdEvidence[
  * @param mimeType - 嗅探到的媒体类型；省略时按历史口径记 PDF
  *   （只有直接构造 converter 输出的单测走这条默认，真实入口 `execute()` 一定显式传）。
  */
+
+/** Issue #165 PR-B：会触发视觉兜底的 HARD issue code（按页）。 */
+const VISION_TRIGGER_CODES: ReadonlySet<string> = new Set([
+  'unread_visual_page', 'pdf_text_encoding_unread', 'pdf_no_text',
+])
+
+/** 从 converter 输出里取需要视觉补读的 page（`pdf_no_text` 没有页号时按总页数展开）。 */
+function visionPagesOf(output: ConverterOutput): number[] {
+  const pages = new Set<number>()
+  for (const issue of output.issues ?? []) {
+    const code = typeof issue.code === 'string' ? issue.code : ''
+    if (!VISION_TRIGGER_CODES.has(code)) continue
+    const location = issue.location as { page?: unknown } | undefined
+    const page = location && typeof location.page === 'number' ? location.page : NaN
+    if (Number.isInteger(page) && page >= 1) pages.add(page)
+  }
+  if (pages.size === 0) {
+    const total = output.meta?.pages
+    if (typeof total === 'number' && Number.isInteger(total) && total > 0) {
+      for (let page = 1; page <= total; page += 1) pages.add(page)
+    }
+  }
+  return [...pages].sort((a, b) => a - b)
+}
+
+/**
+ * 视觉兜底自动恢复（Issue #165 PR-B）。
+ *
+ * 只把 model_read 的块与字段合并进来：
+ *   * 原生 blocks / text / fields 不覆盖；
+ *   * 模型读出的联系方式保留 `provenance=model_read`，S6 身份闸门（D-67）仍按“弱标识”
+ *     处理，绝不因为走了一次兜底就自动合并旧档案；
+ *   * 模型未配置 / 调用失败时原样返回，不产生任何假内容。
+ * @param output - converter 首读结果。
+ * @param filePath - 原件绝对路径。
+ * @param converter - 已解析 converter 配置。
+ * @param signal - 中止信号。
+ */
+async function applyVisionRecoveryToOutput(
+  output: ConverterOutput,
+  filePath: string,
+  converter: ResolvedConverterConfig,
+  signal?: AbortSignal,
+): Promise<ConverterOutput> {
+  if (!isVisionConfigured()) return output
+  const pages = visionPagesOf(output)
+  if (pages.length === 0) return output
+  const recovered = await recoverWithVision(converter, filePath, pages, signal)
+  if (!recovered.available || recovered.rawDocument === null) return output
+  const raw = recovered.rawDocument as ConverterOutput
+  const modelBlocks = (raw.blocks ?? []).filter((block) => block.provenance === 'model_read')
+  const nativeFields = output.fields ?? {}
+  const modelFields = Object.fromEntries(
+    Object.entries(raw.fields ?? {}).filter(([, entry]) => entry?.provenance === 'model_read'),
+  )
+  const modelText = modelBlocks.map((block) => block.text ?? '').filter((text) => text !== '').join('\n')
+  return {
+    ...output,
+    text: modelText === '' ? output.text : [output.text ?? '', modelText].filter((text) => text !== '').join('\n'),
+    blocks: [...(output.blocks ?? []), ...modelBlocks],
+    fields: { ...nativeFields, ...modelFields },
+    issues: raw.issues ?? output.issues,
+    needs_visual: raw.needs_visual ?? output.needs_visual,
+    completeness: raw.completeness ?? output.completeness,
+    meta: { ...(output.meta ?? {}), ...(raw.meta ?? {}) },
+  }
+}
+
 export function buildMaterial(
   realPath: string,
   output: ConverterOutput,
@@ -2520,6 +2589,9 @@ export function createApplicationIntakeTool(
           detail: { error: error instanceof Error ? error.message.slice(0, 300) : 'unknown' },
         })
       }
+      // Issue #165 PR-B：读不出正文/扫描页时先走真实视觉兜底（未配置即原样返回）。
+      const execSignal = (exec as { signal?: AbortSignal } | undefined)?.signal
+      output = await applyVisionRecoveryToOutput(output, source.real_path, cfg.converter, execSignal)
       let material = buildMaterial(source.real_path, output, source.media_type)
       // 可选：消费 Agent 的结构化结果。**必须在开事务之前**完成校验，
       // 这样被拒的结构化结果一行都不写（与身份拒绝同一口径）。
