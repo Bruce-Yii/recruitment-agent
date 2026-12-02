@@ -63,3 +63,30 @@ def test_parse_with_llm_fails_closed_without_configuration(monkeypatch):
     with pytest.raises(pipeline.PipelineError) as exc:
         pipeline.parse_with_llm([{"page": 1, "source": "native", "text": "x" * 300}])
     assert exc.value.code == "LLM_UNAVAILABLE"
+
+def test_ready_with_native_phone_only():
+    """只有原生手机、没有邮箱 -> READY（缺一个联系方式不算错）。"""
+    pages = [{"page": 1, "source": "native", "text": "张三 13800138000 后端工程师"}]
+    llm = {"is_resume": True, "candidate": {
+        "name": _field("张三", "张三", 1),
+        "phone": _field("13800138000", "13800138000", 1),
+        "email": None}}
+    out = pipeline.validate_and_gate(_extracted(pages), llm)
+    assert out["terminal_state"] == "READY"
+    assert out["candidate"]["email"] is None
+    assert out["candidate"]["phone"]["source"] == "native"
+    assert [e for e in out["validation"]["errors"] if e.get("field") in ("phone", "email")] == []
+
+
+def test_ready_with_native_email_only():
+    """只有原生邮箱、没有手机 -> READY。"""
+    pages = [{"page": 1, "source": "native", "text": "李四 lisi@example.com 产品经理"}]
+    llm = {"is_resume": True, "candidate": {
+        "name": _field("李四", "李四", 1),
+        "phone": None,
+        "email": _field("lisi@example.com", "lisi@example.com", 1)}}
+    out = pipeline.validate_and_gate(_extracted(pages), llm)
+    assert out["terminal_state"] == "READY"
+    assert out["candidate"]["phone"] is None
+    assert out["candidate"]["email"]["source"] == "native"
+    assert [e for e in out["validation"]["errors"] if e.get("field") in ("phone", "email")] == []
