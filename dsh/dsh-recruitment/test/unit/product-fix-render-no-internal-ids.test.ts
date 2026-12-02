@@ -494,6 +494,7 @@ const NON_TOOL_MODULES: Readonly<Record<string, string>> = {
   'definition.ts': '工具定义形状（interface），无工具定义',
   'errors.ts': '错误类型，无工具定义',
   'fallback-bridge.ts': '模型兜底桥 helper，无工具定义',
+  'vision-recovery.ts': '视觉兜底执行 helper（桥调用 + 契约映射），无工具定义',
   'config-shared.ts': '配置读视图的公共 render helper（由 config-* 工具调用），无工具定义',
   'render-ref.ts': 'render 短号 / 机器参数区 helper（本机检的白名单口径），无工具定义',
   'scorecard-progress.ts': '必交面评进度的纯函数派生实现（被 interview-get / application-get 复用），无工具定义',

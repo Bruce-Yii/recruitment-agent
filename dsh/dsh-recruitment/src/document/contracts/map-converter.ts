@@ -191,6 +191,8 @@ export const CONVERTER_SOFT_ISSUE_CODES: readonly string[] = [
   // 2026-11-14: 原生文本层坏掉时整页 OCR 重读成功（恢复标记，不是失败）。
   // 这份清单是 Python issues.py::ADDED_CODES 的镜像，两边必须同步；只改一边会变成 Python 说 soft、TS 说 hard。
   'pdf_text_recovered_by_ocr',
+  // Issue #165 PR-B：视觉兜底补读并通过机械校验的恢复标记（provenance=model_read）。
+  'pdf_page_recovered_by_model_read',
   'resume_timeline_gap',
   'resume_timeline_overlap',
   'resume_timeline_inversion',

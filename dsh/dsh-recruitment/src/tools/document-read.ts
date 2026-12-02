@@ -15,9 +15,10 @@
 //   2. `assessment.blocking=true` 时明确告诉模型"不得进入可信结构化/S7"，并把恢复计划一并给出；
 //   3. 计划在 plan() 之后**真的被执行**（D-99）：
 //      * `retry` / `switch_reader` → 用真实重新读取（同一个 reader、同一份原件）尝试修；
-//      * `vision_read` → **不由本工具执行**（D-81：读图是 agent 用 recruitment_page_image +
-//        read_image + recruitment_model_text_merge 做的；插件不建第二个模型客户端），
-//        补读页号原样留在 `recovery.vision_pages` / `recovery.steps` 里；
+//      * `vision_read` → **由本工具自动执行**（Issue #165 PR-B 覆盖 D-81 的旧接线）：
+//        通过 converter/fallback 的真实链路（render → 环境变量配置的 VLM → 机械校验 → merge）
+//        补读计划页；未配置模型 / 调用失败时 fail-closed，执行记录为 failed 并把该步留在
+//        `recovery` 里，绝不伪造内容；
 //      * `human_review` → **永不自动执行**（D-79/D-95：闸门价值在于真人看过），只留在 remaining；
 //   4. 输出里 `recovery.execution` 是执行器自己的记录（跑了几步、每步 succeeded/failed/blocked、
 //      执行前后 blocking/HARD 快照）；`recovery` 本身是**执行后**剩下的计划。本工具不写库。
@@ -36,6 +37,7 @@ import { parseArgs, toParameterSchema } from './args.ts'
 import type { ParamMap } from './args.ts'
 import type { ReadonlyToolDefinition, TextBlock } from './definition.ts'
 import { RecruitmentToolError } from './errors.ts'
+import { isVisionConfigured, recoverWithVision } from './vision-recovery.ts'
 import type { ResolvedConverterConfig } from './converter.ts'
 // O1：render 的**人读正文**只放业务标识/短号，内部编号与完整 64hex 一律不给 HR 念。
 import { shortHash, shortRef } from './render-ref.ts'
@@ -490,9 +492,14 @@ async function runRecovery(
         outcomes.set(next.content, next)
         return next.content
       },
+      visionRead: async (pages) => {
+        const recovered = await recoverWithVision(cfg, filePath, pages, signal)
+        return recovered.available ? recovered.document : null
+      },
     },
-    // 重读要等 converter 子进程（上限就是 cfg.timeout_ms）；执行器默认 30s 会误杀一次合法重读。
-    step_timeout_ms: cfg.timeout_ms + 10_000,
+    // 重读要等 converter 子进程（上限就是 cfg.timeout_ms）；视觉兜底可能逐页调用 VLM，
+    // 用更宽的步上限，避免 30s 默认值误杀一次合法补读。
+    step_timeout_ms: Math.max(cfg.timeout_ms + 10_000, isVisionConfigured() ? 240_000 : 0),
   }
   const result = await executePlan(initial.content, options)
   return { result, finalOutcome: outcomeOf(result.content) }
