@@ -2429,3 +2429,15 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   - 修复 PR CI 全绿后合入；27 份明细、TS 原始输出摘要贴回汇报；完整 JSON 推私有证据库并回 commit SHA。
   **后续纪律（本检讨生效）**：任何“通过”必须在**最终代码**上重跑；逐份/逐条明细不得用汇总替代；边界与 skip 必须主动披露；能用既有实现不许手写；仓库内零机器路径/零写死会话头。PR-B 复审前不得再称“验收通过”。
   **核查材料**：Issue #165 返工单原文；`converter/tools/input_matrix.py`；`dsh/dsh-recruitment/src/tools/application-intake.ts`；`dsh/dsh-recruitment/python/fallback_bridge.py`；`converter/fallback/model_reader.py`；私有证据库 `parser-cut1-verify-2026-12-02/`（`@1f0a459`）。
+
+
+- **D-220（2026-12-02，总控；PR-B 返工完成：健康 PDF 0 视觉调用、27 份重审、P1 复用/可移植、TS 真链路 model_read 闭环；关联 D-219 / Issue #165）**
+  **来源**：D-219 返工裁定；修复 PR **#173**（CI 5/5）squash-merge → **`main@7f3e728`**。
+  **P0（健康文本 PDF 严禁视觉调用）**：`visionPagesOf()` 改为「无 `VISION_TRIGGER_CODES` 命中 → `[]`；只有文档级 `pdf_no_text`（无页号）才按 `meta.pages` 展开」；新增单测（配置 `RECRUITMENT_VISION_*` 时健康 PDF / 仅 SOFT 图片未核 PDF 均 0 页）。TS 真链路实测 REAL_13 `document_read` **0 个 vision_read 步**，`intake` 原生入库成功（`90d84e23…`，parse PARTIAL）。
+  **27 份原 NON_RESUME 重审**：最终 **26 份真非简历 + 1 份 NEEDS_REVIEW**（`odoo_samples-11`，Marie Justine/MCA 真简历，字段抽取失败）；分类口径新增 `NEEDS_REVIEW`，明确非简历文档（PRD/学习宝典/调研/问卷/复诊报告）加显式守卫，**不再把“缺字段的简历”谎报 NON_RESUME**。
+  **P1**：`fallback_bridge` 的 model_read 联系方式复用 `converter/src/resume_fields.py::analyze`（删除手写 `\d{10,15}` 正则，并在 resume_fields 正式扩展国际/裸 10–15 位号码规则）；`input_matrix.py` 删除本机绝对路径（未设 `RECRUITMENT_RESUMES_PRIVATE` 直接报错）；`model_reader.py` 删除写死 `x-opencode-session`，改由 `RECRUITMENT_VISION_HEADERS_JSON` 注入。
+  **TS 真链路**：`DocumentContent` 增加 `model_read` provenance（质量层视为内容已验证；身份仍按 D-67 弱标识）；`document-read` 输出块暴露 `provenance`，视觉兜底后用 blocks 重算 text 满足字符保真；quality issue 表登记 `pdf_page_recovered_by_model_read=SOFT`。实测 REAL_17/18 `vision_read` succeeded，model_read 块含手机/邮箱，`intake` 返回 `BLOCKED_BY_REVIEW`（`weak_fields[].provenance=model_read`，不是空内容/读不出）。
+  **全量 77 份（deepseek-v4.1-flash，max_tokens=16384）**：READABLE 48 / NON_RESUME 26 / NEEDS_REVIEW 1 / MODEL_RECOVERED 2。
+  **验证**：插件文档/恢复/视觉测试 196 passed；converter 147 passed / 28 declared skips；`tsc --noEmit` 0；PR #173 CI 5/5。
+  **证据**：私有库 `Bruce-Yii/recruitment-agent-evidence@d10c16e0bfce442221289a5df61cdea76d3b28ab`，目录 `parser-cut1-verify-2026-12-02/rework/`（27 份明细、TS 原始输出、矩阵、77 批跑、MANIFEST）。
+  **边界**：批量每份视觉兜底上限 2 页（有界采样，产品真链路无上限；覆盖率字段待补）；model_read 联系方式为弱身份，intake REVIEW；CI 无凭据时真实模型测试为声明式 skip。Issue #165 保持 OPEN 待云端复审。
