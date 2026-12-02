@@ -96,9 +96,11 @@ def classify(path: Path) -> dict:
         return {"file": str(path), "state": state, "reason": reason, "codes": codes,
                 "chars": chars, "needs_visual": needs_visual, "converter": result,
                 "elapsed_ms": round((time.perf_counter() - started) * 1000, 1)}
-    # 只有「内容确实读不出」的 HARD 触发码才要求视觉兜底；
-    # `unverified_pdf_image` 是 SOFT（图片未核但正文可读），不强制恢复。
-    hard_trigger = any(code in TRIGGER for code in codes)
+    # 只有「正文确实读不出」才要求视觉兜底：
+    #   * 触发码必须是 HARD 内容码（unverified_pdf_image 是 SOFT，不算）；
+    #   * 且原生正文很少（<200 字）。图文混排的正文已经可读时，图片属于补充证据，
+    #     不应为了“每张图都读”把整批拖死；页级图片仍有 unverified_pdf_image 记录。
+    hard_trigger = any(code in TRIGGER for code in codes) and chars < 200
     if hard_trigger or trigger_pages:
         pages = trigger_pages or ([1] if codes else [])
         if not pages:
