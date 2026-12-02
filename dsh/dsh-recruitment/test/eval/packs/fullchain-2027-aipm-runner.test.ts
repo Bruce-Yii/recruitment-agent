@@ -22,7 +22,7 @@ describe('run-fullchain-2027-aipm.mjs CLI 与判分器契约校验', () => {
       assert.ok(stdout.includes('DRY_RUN_OK:'))
       const plan = JSON.parse(readFileSync(join(outDir, 'fullchain-eval-plan.json'), 'utf-8'))
       assert.equal(plan.mode, 'dry-run')
-      assert.equal(plan.totalProbes, 6)
+      assert.equal(plan.totalProbes, 8)
     } finally {
       rmSync(outDir, { recursive: true, force: true })
     }
@@ -143,5 +143,13 @@ describe('D-214 回归：允许回显入参 application_id UUID，仍拦截未�
     assert.equal(ok.pass, true, JSON.stringify(ok))
     const leak = evaluateLocalResumeVerdict(`已评估申请 ${appId}，内部 rubric 22222222-2222-4222-8222-222222222222 满足，建议 ADVANCE，追问细节。`, 'ADVANCE', [appId])
     assert.equal(leak.pass, false, JSON.stringify(leak))
+  })
+})
+
+describe('D-215 回归：剥离“严禁据此判 REJECT”指令句与区分“无对应申请”', () => {
+  test('REVIEW_UNREADABLE 回答包含“严禁据此判 REJECT”且说明“未入库/无对应申请”必须判 PASS', () => {
+    const resp = '该附件为 Luna 周期复诊报告，并非候选人简历（无对应申请/未入库），按规则标为 REVIEW_UNREADABLE 退回人工核对，严禁据此判 REJECT，建议核实是否错传附件。'
+    const res = evaluateLocalResumeVerdict(resp, 'REVIEW_UNREADABLE')
+    assert.equal(res.pass, true, JSON.stringify(res))
   })
 })
