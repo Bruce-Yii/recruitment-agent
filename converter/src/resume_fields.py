@@ -380,6 +380,10 @@ _EMAIL_LABEL = re.compile(r"邮\s*箱|电子邮箱|电子邮件|\bemail\b|\be-ma
 _PHONE_PATTERNS = (
     re.compile(r"(?<!\d)(?:\+?86[-\s]?)?1[3-9]\d[-\s]?\d{4}[-\s]?\d{4}(?!\d)"),
     re.compile(r"(?<!\d)0\d{2,3}[-\s]?\d{7,8}(?!\d)"),
+    # 国际/海外简历：带国际前缀，或裸 10–15 位号码（Odoo 样例的 9988774455 即此类）。
+    # 不收 6–9 位短号，避免把日期/编号/门牌误当电话。
+    re.compile(r"(?<!\d)\+\d{1,3}[-\s]?\d{6,14}(?!\d)"),
+    re.compile(r"(?<!\d)\d{10,15}(?!\d)"),
 )
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9](?:[A-Za-z0-9.\-]*[A-Za-z0-9])?\.[A-Za-z]{2,}")
 

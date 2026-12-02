@@ -275,6 +275,15 @@ export const CONVERTER_ISSUE_CODES = {
     suggested_action: 'human_review',
     meaning: '原生文本层含未解码字形，整页已由 OCR 重读；恢复文本 provenance=ocr，身份字段需交叉核对',
   },
+  pdf_page_recovered_by_model_read: {
+    code: 'pdf_page_recovered_by_model_read',
+    origin: 'converter',
+    family: 'encoding',
+    severity: 'SOFT',
+    retryable: false,
+    suggested_action: 'human_review',
+    meaning: '该页由视觉兜底补读、并通过 verify_model_text 机械校验；provenance=model_read，身份字段仍按弱标识人工复核',
+  },
   // issues.py `_HARD_ISSUE_CODES`（抄自 batch.py:117-124，原样）
   unread_visual_page: {
     code: 'unread_visual_page',

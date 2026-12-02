@@ -48,7 +48,7 @@ export type BlockKind = (typeof BLOCK_KINDS)[number]
  * `agent_read`，绝不能标成 `native_text`；`human_confirmed` 只用于人工闸门产出的、
  * 另生成一条可审计结果的文字（docs/19 §2.2.5 可恢复的人工动作）。
  */
-export const PROVENANCES = ['native_text', 'docling', 'ocr', 'agent_read', 'human_confirmed'] as const
+export const PROVENANCES = ['native_text', 'docling', 'ocr', 'agent_read', 'model_read', 'human_confirmed'] as const
 
 /** 文字来源。 */
 export type Provenance = (typeof PROVENANCES)[number]

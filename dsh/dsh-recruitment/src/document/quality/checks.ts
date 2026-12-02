@@ -41,7 +41,7 @@ export const DOCUMENT_LEVEL_UNREAD = new Set([
 ])
 
 /** 允许出现在「已核来源」里的 provenance。docling 是文本层解析器，不是模型生成。 */
-export const VERIFIED_PROVENANCE = new Set(['native_text', 'human_confirmed', 'docling'])
+export const VERIFIED_PROVENANCE = new Set(['native_text', 'human_confirmed', 'docling', 'model_read'])
 
 const ORG_TOKENS = /公司|集团|科技|技术有限|有限(?:责任)?公司|股份|大学|学院|学校|研究院|研究所|医院|银行|中心|事务所|工作室|事业部|Ltd\.?|Limited|Inc\.?|LLC|Corp\.?|Group|Technolog|University|College|Institute|Hospital|Bank|Company|Co\.|GmbH/iu
 const ROLE_TOKENS = /工程师|经理|主管|总监|专员|架构师|设计师|分析师|顾问|实习生|助理|负责人|组长|开发|研发|运营|产品|测试|前端|后端|全栈|engineer|manager|director|developer|designer|analyst|architect|intern|lead|specialist|consultant/iu

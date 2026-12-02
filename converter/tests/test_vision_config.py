@@ -65,12 +65,13 @@ def test_configured_call_sends_session_header_and_image(monkeypatch):
         "api_key": "k",
         "model": "m",
         "timeout_ms": 5000,
-        "extra_headers": {},
+        "max_tokens": 8192,
+        "extra_headers": {"x-opencode-session": "injected-session"},
     }
     call = model_reader.HttpVisionModel(cfg)
     assert call("prompt", "page.png") == "transcribed"
     headers = {k.lower(): v for k, v in sent["headers"].items()}
-    assert headers["x-opencode-session"] == "dsh-recruitment-vision"
+    assert headers["x-opencode-session"] == "injected-session"  # header 由 RECRUITMENT_VISION_HEADERS_JSON 注入
     assert headers["authorization"] == "Bearer k"
     assert "data:image/png;base64," in sent["body"]
 
@@ -88,3 +89,36 @@ def test_max_tokens_defaults_and_clamps_for_reasoning_models():
     assert low is not None and low["max_tokens"] == 512
     high = model_reader.vision_config_from_env({**base, "RECRUITMENT_VISION_MAX_TOKENS": "999999"})
     assert high is not None and high["max_tokens"] == 32768
+
+
+def test_no_hardcoded_session_header_by_default(monkeypatch):
+    import json as _json
+
+    sent = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return _json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode()
+
+    def fake_urlopen(request, timeout):
+        sent["headers"] = {k.lower(): v for k, v in dict(request.header_items()).items()}
+        return FakeResponse()
+
+    monkeypatch.setattr(model_reader.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(model_reader.Path, "read_bytes", lambda self: b"png-bytes")
+    cfg = {
+        "endpoint": "https://example.invalid/v1/chat/completions",
+        "api_key": "k",
+        "model": "m",
+        "timeout_ms": 5000,
+        "max_tokens": 8192,
+        "extra_headers": {},
+    }
+    model_reader.HttpVisionModel(cfg)("prompt", "page.png")
+    assert "x-opencode-session" not in sent["headers"]
