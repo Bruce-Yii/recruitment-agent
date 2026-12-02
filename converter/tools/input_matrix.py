@@ -101,7 +101,7 @@ def classify(path: Path, page_cap: int = 8) -> dict:
     #   * 且原生正文很少（<200 字）。图文混排的正文已经可读时，图片属于补充证据，
     #     不应为了“每张图都读”把整批拖死；页级图片仍有 unverified_pdf_image 记录。
     hard_trigger = any(code in TRIGGER for code in codes) and chars < 200
-    if hard_trigger or trigger_pages:
+    if hard_trigger:
         pages = trigger_pages or ([1] if codes else [])
         if not pages:
             pages = list(range(1, int((result.get("meta") or {}).get("pages") or 1) + 1))
