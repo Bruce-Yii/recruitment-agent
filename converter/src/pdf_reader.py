@@ -90,6 +90,13 @@ def _native_block(kind: str, text: str, location: dict, links=None) -> dict:
     return block
 
 
+def _bbox_overlaps(a, b, pad: float = 4.0) -> bool:
+    """Return True when two [x0, y0, x1, y1] boxes overlap (with small tolerance)."""
+    if not (a and b and len(a) == 4 and len(b) == 4):
+        return False
+    return not (a[2] + pad < b[0] or b[2] + pad < a[0] or a[3] + pad < b[1] or b[3] + pad < a[1])
+
+
 def _pdf_image_coverage(page, images) -> float | None:
     """Share of the page area covered by embedded images, or None if unknown.
 
@@ -384,11 +391,14 @@ def _read_doc(doc, path: Path, sha: str) -> dict:
     for number, page in enumerate(doc, 1):
         page_blocks = []
         encoding_regions = []
+        corrupted_regions = []
         encoding_removed = []
+        bad_glyph_total = 0
+        native_clean_chars = 0
         layout_applied = False
         page_layout_backend = None
         # 本页正文是否已被整页 OCR 重读替换（pdf_text_recovered_by_ocr）：
-        # 只为表格 hook 判断"单元格是不是原生文本"，不改 OCR 逻辑本身。
+        # 只为表格 hook 判断"单元格是不是原生文本"。
         ocr_replaced = False
         try:
             type3_fonts = sum(1 for font in (page.get_fonts(full=True) or [])
@@ -401,41 +411,76 @@ def _read_doc(doc, path: Path, sha: str) -> dict:
             if raw[6] != 0 or not raw[4].strip():
                 continue
             clean, removed = strip_unreadable(raw[4])
+            clean_no_ws = re.sub(r"\s", "", clean)
+            bad_matches = _BAD_GLYPH_RE.findall(removed) if removed else []
             if removed:
                 encoding_removed.append(removed)          # 已声明移除：保真恒等式要用
-            if removed and _BAD_GLYPH_RE.search(removed):
-                encoding_regions.append(list(raw[:4]))    # 只有真的解不出才算 unread
+            if bad_matches:
+                bbox_raw = list(raw[:4])
+                encoding_regions.append(bbox_raw)         # 只有真的解不出才算 unread
+                bad_glyph_total += len(bad_matches)
+                # 块级判定（D-216 / Issue #165 PR-A）：仅装饰性图标坏字形（少量坏字形且
+                # 同块剩余清晰原生文本占绝对多数）保留原生文本，不触发整页 OCR 覆盖。
+                block_denom = len(clean_no_ws) + len(bad_matches)
+                block_bad_ratio = len(bad_matches) / block_denom if block_denom else 1.0
+                if not clean_no_ws or len(clean_no_ws) < 4 or block_bad_ratio >= 0.25:
+                    corrupted_regions.append(bbox_raw)
             if not clean.strip():
                 continue  # 整块只有坏字形：内容已记入 encoding_removed，不造空块
+            native_clean_chars += len(clean_no_ws)
             page_blocks.append(_native_block("paragraph", clean,
                                              {"page": number, "bbox": list(raw[:4])}))
             page_sizes.append(_lookup_size(size_map, list(raw[:4])))
         if encoding_regions:
-            # 原生文本层坏了 -> 整页 OCR 兜底（2026-11-14 修）。
-            # 旧实现只报 pdf_text_encoding_unread 就放弃，导致正常简历被判"读不出"。
             cause = ('; text is drawn with Type3 vector fonts, so the native '
                      'text layer is unreliable' if type3_fonts else '')
-            ocr_blocks, ocr_note = _ocr_page_blocks(path, [number])
-            if ocr_blocks:
-                page_blocks = [b for b in page_blocks
-                               if (b.get('location') or {}).get('page') != number]
-                page_blocks.extend(ocr_blocks)
-                ocr_replaced = True
+            page_denom = native_clean_chars + bad_glyph_total
+            page_bad_ratio = (bad_glyph_total / page_denom) if page_denom else 1.0
+            needs_whole_page_ocr = bool(type3_fonts) or native_clean_chars < 80 or page_bad_ratio >= 0.15
+            if not needs_whole_page_ocr:
+                # D-216 按块保真：干净原生文本块（含姓名/手机/邮箱）全部保留 provenance=native_text；
+                # 仅对真正损坏的块尝试局部区域 OCR 补读（仅补读块标 provenance=ocr）。
+                if corrupted_regions:
+                    ocr_blocks, _ocr_note = _ocr_page_blocks(path, [number])
+                    regional_ocr = [
+                        b for b in (ocr_blocks or [])
+                        if any(_bbox_overlaps((b.get("location") or {}).get("bbox"), reg) for reg in corrupted_regions)
+                    ]
+                    if regional_ocr:
+                        page_blocks = [
+                            b for b in page_blocks
+                            if not any(_bbox_overlaps((b.get("location") or {}).get("bbox"), reg) for reg in corrupted_regions)
+                        ]
+                        page_blocks.extend(regional_ocr)
                 issues.append({'code': 'pdf_text_recovered_by_ocr',
-                               'message': ('native PDF text contained undecoded glyphs or invalid '
-                                           'control characters' + cause + '; the whole page was '
-                                           're-read by OCR and the recovered text is marked '
-                                           'provenance=ocr (machine-recognised, not native). '
-                                           'Verify identity fields before using them.'),
+                               'message': ('native PDF text contained sparse undecoded glyphs '
+                                           '(e.g. decorative icons); clean native_text blocks were '
+                                           'preserved per-block (D-216) and only corrupted regions '
+                                           'were targeted for OCR recovery.'),
                                'location': {'page': number, 'regions': encoding_regions}})
             else:
-                issues.append({'code': 'pdf_text_encoding_unread',
-                               'message': ('native PDF text contains undecoded glyphs or invalid '
-                                           'control characters' + cause + '; OCR fallback did not '
-                                           'recover this page (' + (ocr_note or 'unknown') + '). '
-                                           'Read the whole page image of this original and return '
-                                           'the complete page text'),
-                               'location': {'page': number, 'regions': encoding_regions}})
+                # 原生文本层大面积损坏或 Type3 字体 -> 整页 OCR 兜底（D-98）。
+                ocr_blocks, ocr_note = _ocr_page_blocks(path, [number])
+                if ocr_blocks:
+                    page_blocks = [b for b in page_blocks
+                                   if (b.get('location') or {}).get('page') != number]
+                    page_blocks.extend(ocr_blocks)
+                    ocr_replaced = True
+                    issues.append({'code': 'pdf_text_recovered_by_ocr',
+                                   'message': ('native PDF text contained undecoded glyphs or invalid '
+                                               'control characters' + cause + '; the whole page was '
+                                               're-read by OCR and the recovered text is marked '
+                                               'provenance=ocr (machine-recognised, not native). '
+                                               'Verify identity fields before using them.'),
+                                   'location': {'page': number, 'regions': encoding_regions}})
+                else:
+                    issues.append({'code': 'pdf_text_encoding_unread',
+                                   'message': ('native PDF text contains undecoded glyphs or invalid '
+                                               'control characters' + cause + '; OCR fallback did not '
+                                               'recover this page (' + (ocr_note or 'unknown') + '). '
+                                               'Read the whole page image of this original and return '
+                                               'the complete page text'),
+                                   'location': {'page': number, 'regions': encoding_regions}})
         if layout is not None:
             try:
                 ordered = pdf_layout.order_page(page, layout['pages'][number - 1], number)

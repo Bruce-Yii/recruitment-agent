@@ -243,3 +243,56 @@ def test_ocr_page_blocks_reports_tool_failure_as_note(tmp_path, monkeypatch):
 
     assert blocks == []
     assert note.startswith("ocr_exit_3"), note
+
+
+# ---------------------------------------------------------------- D-216 / Issue #165 PR-A：按块保留原生来源
+def test_sparse_decorative_bad_glyphs_preserve_native_identity_provenance(tmp_path, monkeypatch):
+    """REAL_13 回归：健康文本页仅含少量图标坏字形时，绝不整页 OCR 覆写原生手机与邮箱。"""
+    import fitz
+
+    pdf = tmp_path / "sparse_icon_resume.pdf"
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((40, 60), "Alex Chen  AI Product Manager", fontsize=14)
+    # Built-in Helvetica drops U+FFFD on insert_text; (cid:N) survives verbatim and hits _BAD_GLYPH_RE.
+    page.insert_text((40, 90), "(cid:104)13800138000  (cid:105)alex.chen@example.com  (cid:106)GitHub", fontsize=11)
+    page.insert_text((40, 130), "Education: B.S. Artificial Intelligence, 2023.09 - 2027.06", fontsize=11)
+    page.insert_text((40, 165), "Experience: Built an AIGC video analysis workflow with multi-model routing and evaluation metrics across 200 test cases.", fontsize=11)
+    doc.save(str(pdf))
+    doc.close()
+
+    ocr_called = []
+    monkeypatch.setattr(pdf_reader, "_ocr_page_blocks", lambda *a, **kw: (ocr_called.append(True) or [], "stub"))
+    result = pdf_reader.read_pdf(pdf)
+
+    assert ocr_called == [], "仅含少量装饰坏字形的健康文本页不应触发整页 OCR"
+    fields = result["fields"]
+    assert fields["phone"]["state"] == "present"
+    assert fields["phone"]["provenance"] == "native_text"
+    assert fields["email"]["state"] == "present"
+    assert fields["email"]["provenance"] == "native_text"
+    eligible = result["screening"]["identity_merge_eligible"]
+    assert "phone" in eligible and "email" in eligible, eligible
+    codes = [i["code"] for i in result["issues"]]
+    assert "pdf_text_recovered_by_ocr" in codes
+    assert "pdf_text_encoding_unread" not in codes
+
+
+def test_heavily_corrupted_page_still_uses_whole_page_ocr_with_ocr_provenance(tmp_path, monkeypatch):
+    """大面积乱码页仍必须走整页 OCR 并标 provenance=ocr，绝不冒充 native_text。"""
+    import fitz
+
+    pdf = tmp_path / "corrupted_page.pdf"
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((40, 60), "(cid:104)" * 20, fontsize=12)
+    doc.save(str(pdf))
+    doc.close()
+
+    fake_ocr = [{"kind": "paragraph", "text": "Recovered Name 13900139000", "location": {"page": 1, "bbox": [40, 50, 300, 80]}, "links": [], "provenance": "ocr"}]
+    monkeypatch.setattr(pdf_reader, "_ocr_page_blocks", lambda *a, **kw: (fake_ocr, None))
+    result = pdf_reader.read_pdf(pdf)
+
+    assert any(b.get("provenance") == "ocr" for b in result["blocks"])
+    assert not any(b.get("provenance") == "native_text" for b in result["blocks"])
+    assert result["screening"]["identity_merge_eligible"] == []
