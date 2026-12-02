@@ -191,6 +191,7 @@ PostgreSQL 17 · recruitment schema · 0001→0025 migrations
 - **REAL_13 根因（D-216 补记，2026-12-02）**：文本型 PDF（3 页/3,245 字符/0 图片）因第 1 页 4 个未解码图标字形触发 D-98 整页 OCR，恢复后姓名/手机/邮箱的 `provenance` 变成 `ocr`；转换器字段仍是 present（手机 18119956360、邮箱 zgtl113@outlook.com），但 S6 按 D-67（只有 native_text 可自动归并）判 `MATERIAL_ATTRIBUTION_UNKNOWN`。**D-98 × D-67 交互缺陷**，不是图片型问题。REAL_19/20（同为文本型）解析 complete、非简历判定正确，Live Run 04 失败是判分器工件。
 - **架构体检（同类病灶扫描）见 [docs/48](48-architecture-health-check-2026-12-02.md)**：12 项架构风险与整改路线；P0 包括死代码替代模型（5 个 2–4k 行候选）、指令密度在 TS 而非 SKILL、provenance 三层各写一遍、质量判分器无单测。
 - **评测事故完整复盘见 [docs/47](47-evaluation-incident-2026-12-02.md)**：来龙去脉、五层问题、5 份简历复核、产品负责人原始决策/标准/验收、根因与教训（D-216 + D-217 + Issue #158；原始证据 `@4f8869c`）。
+- **PR-B 返工（D-219，2026-12-02，Issue #165）**：产品负责人指出并成立——旧证据冒充最终代码验收（REAL_13 未在 PR-B 后重跑；`visionPagesOf()` 对健康 PDF 也会展开全页）、27 份 NON_RESUME 弱规则直判、P1 手写正则/机器路径/写死 session 头、汇报不主动披露边界。已按返工单执行：修 `visionPagesOf` + 0 调用单测、逐份重审 27 份、复用 `resume_fields.py`、零机器路径、header 走环境变量、TS 真链路（REAL_13 0 视觉调用原生入库；REAL_17/18 model_read + intake `BLOCKED_BY_REVIEW/provenance=model_read`）。
 - **解析板块第一刀（D-218，2026-12-02）**：PR #167（按块保真，REAL_13 恢复 native 手机/邮箱并正常入库）+ PR #169（真实视觉兜底 + 7 类矩阵）已合入 `main@fb77983`；5 份真文件 READABLE 1 / MODEL_RECOVERED 2 / NON_RESUME 2；77 份私有语料 READABLE 48 / NON_RESUME 27 / MODEL_RECOVERED 2 / UNREADABLE 0；证据 `@4c94882`（`parser-cut1-verify-2026-12-02/`）。Issue #165 仍 OPEN。
 - **架构事故 A/B（D-217，2026-12-02，关联 Issue #158）**：① `job-draft.ts` 2600 行纯正则 + 6 套写死模板，把 2027 校招岗塞入“3 年以上经验”；② `SKILL.md` 过重僵硬规则，让模型已认出 `REAL_20` 是非简历仍逐维打分判 REJECT。根因：确定性代码/僵硬规则越过模型常识；治本方向=拆死模板、全线瘦身 SKILL、代码只管手脚和铁门；与 D-216 解析板块假通过同属“规则压过模型”一类，Issue #158 已扩入第三起解析事故。
 - **解析板块未通过验收（D-216，2026-12-02，事故复盘）**：当时“13/13、84 份/553 页、真实语料 51/51”只是 **converter 文本层**的验收；按“解析板块=把一切输入（PDF/Word/扫描/图片/加密/损坏/非简历）准确读出并转成可用事实，含 OCR/视觉/模型/人工兜底”的定义，模型兜底 D-70 仍 BLOCKED（0 次真实读取）、Agent 视觉补读从未自动触发（docs/22），**板块不通过**。2026-12-02 用非项目解析路径自读 5 份真实材料：REAL_13（诸葛童琳，手机/邮箱肉眼可读）被判“材料不可归因”，REAL_17/18 扫描件视觉可读但系统 0 字符，REAL_19/20 非简历识别正确——3/5 应读出却失败。裁定：板块重验收改为“输入矩阵 × 结果”，视觉补读必须真实跑一次，REAL_13 立 P0 缺陷；禁止再用“13/13”代表解析板块。详见 `docs/17` D-216。
@@ -331,6 +332,7 @@ gh pr view 94
 - 页面规范：`design/v4/*.md`、`TESTID-MANIFEST.md`
 - 机检/真机：`scripts/*`、`work/d5/fullpage/*`、`work/d5/e2e-live/scripts/*`
 - 证据：`evidence/<topic-date>/`
+
 
 
 
