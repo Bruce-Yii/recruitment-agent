@@ -27,6 +27,7 @@
 // 不按扩展名），并且带质量判定与恢复计划。新链路一律用这个。
 
 import { readDocumentDetailed, isDocumentReadError } from '../document/readers/index.ts'
+import { assertReadableFile } from '../document/readers/files.ts'
 import type { DocumentReadOutcome } from '../document/readers/index.ts'
 import { assess, readerFactsFromSourceMeta } from '../document/quality/index.ts'
 import type { ReaderFacts } from '../document/quality/index.ts'
@@ -539,6 +540,9 @@ async function readViaPipeline(
   cfg: ResolvedConverterConfig,
   signal?: AbortSignal,
 ): Promise<DocumentReadValue> {
+  // P0（PR-1.5）：三层管道入口必须先过与原生读取同一条沙箱判定，
+  // 绝不允许因为走子进程就绕过 allowed_roots / 绝对路径 / 存在性校验。
+  assertReadableFile(filePath, cfg)
   const result: PipelineResult = await runParsePipeline(cfg, filePath, signal)
   const text = result.pages.map((page) => page.text).join('\n')
   const blocks = result.pages.map((page, index) => ({
@@ -573,7 +577,8 @@ async function readViaPipeline(
       issues: [],
     },
     terminal_state: result.terminal_state,
-    candidate: (result.candidate ?? null) as Record<string, unknown> | null,
+    // P1：NON_RESUME / UNREADABLE 没有 candidate —— 不写这个键（契约不允许 null 占位）。
+    ...(result.candidate ? { candidate: result.candidate as Record<string, unknown> } : {}),
     coverage: {
       planned: result.coverage.planned,
       actual: result.coverage.actual,

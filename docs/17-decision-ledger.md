@@ -2452,3 +2452,15 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   5. **验收**：7 类矩阵（普通文字 PDF / 坏字形 REAL_13 / 纯图扫描 REAL_17/18 / DOCX+RTF / 纯英文 odoo_samples-11 / 非简历 REAL_19/20 / 加密+损坏）走真实 3 层产品管道；77 份批量必须输出 `planned_vision_pages / actual_vision_pages` 覆盖率，不隐藏截断；端到端真跑（真实 DeepSeek + 真实 PG）：REAL_13 READY 且 0 视觉调用、姓名/手机/邮箱/教育/工作经历原生入库；REAL_17/18 PENDING_REVIEW 落库待确认；REAL_19/20 NON_RESUME 零候选人；odoo_samples-11 完整读出英文姓名/教育/经历；PR-1 CI 全绿后合入，公开库不放真实个资，原始 JSON 推私有证据库并回 SHA。PR-2 再删旧代码。
   **执行状态**：本裁决写入后开始实施；验收由产品负责人逐行复审，未过复审前不得称“完成”。
 
+- **D-222（2026-12-03，总控；Issue #165 PR-1.5 收口：沙箱、短路、身份口径、PENDING 结构化、大文档策略；关联 D-221）**
+  **来源**：PR-1 复审返工单。修复 PR **#176**。
+  **P0-1 路径沙箱**：`document-read.ts::readViaPipeline()` 入口先调 `assertReadableFile(path, cfg)`，三层管道不再绕过 `allowed_roots`/绝对路径/存在性；新增单测证明越权路径在进管道前被拒。
+  **P0-2 加密/损坏短路**：`extract.py` 对 `encrypted_pdf`/`reader_failed`/`reader_timeout` 直接返回 `UNREADABLE` 且 `planned_vision_pages=[]`，不再展开全页调 VLM；7 类矩阵复跑 `planned=2/actual=2`，**覆盖率 100%**（修复前 72.7%）。
+  **P1 身份口径**：READY = name 存在 + phone/email 至少一个 + 抽出的联系方式全 native 且无 quote 失败；`identity_merge_eligible` 只填实际存在且 native 的字段，vision 联系方式进 `identity_manual_review`。
+  **P1 PENDING 结构化**：`application_intake` 写完 `conversion_run`+`review_queue` 后返回正常结果（`terminal_state=PENDING_REVIEW`、`review_item_id`、`run_id`、`candidate`、`coverage`），不再抛 `contractError`；输出 schema 增加封闭分支 `PENDING_REVIEW_SCHEMA`。
+  **P1 崩溃/临时文件/Schema**：`extract.py` 先取 vision 配置（None 干净返回 `model_unavailable`）；`_vision_page_text`/`_vision_image_text` 在 `finally` 清理渲染 PNG 与临时目录；`document-read` 的 `candidate` 键缺失时不写；LLM 适配器对 429/5xx 退避重试一次。
+  **P1 大文档插图策略**：原生文本 ≥ 500 字符时，普通 `unread_visual_page` 插图页跳过 VLM；整本扫描件与 `pdf_text_encoding_unread` 仍全量走视觉。`talent_pool-15`（69 页技术书）由超时改为 **NON_RESUME**、0 视觉调用。
+  **模型口径**：产品 profile 与 worker profile 默认 `trae-local / cn:deepseek-v4.1-flash`（`http://localhost:7865/v1`，`apiKeyEnv TRAE_LOCAL_API_KEY`；凭据只在 `$DSH_HOME/.credentials.yaml` refs，不入库）。7864 端口旧网关会返回 `solo error code=4001`，已弃用。
+  **验收（真实网关 + 真实 PG `ra_pr15`）**：7 类矩阵 11 cases 全过（READY 4 / PENDING_REVIEW 3 / NON_RESUME 2 / UNREADABLE 2，vision 2/2=100%）；6 份真文件 REAL_13 READY 原生入库（`e24a4282…`，name/phone/email 全 native_text，work/education present）、REAL_17/18/odoo11 PENDING_REVIEW 落 review_queue、REAL_19/20 NON_RESUME 零写入（candidates=2/applications=2）；77 份 **READY 43 / NON_RESUME 28 / PENDING_REVIEW 6 / UNREADABLE 0**，vision 2/2=100%；插件 197 passed、converter 152 passed/28 declared skips、`tsc=0`。
+  **边界**：77 份批量视觉覆盖 2/2 是「计划补读页」口径（大文档插图页按策略不补读，不计入 planned）；网关曾出现瞬时 `WinError 10061`，`talent_pool-30` 重跑后 READY，原始失败记录保留在证据包。
+

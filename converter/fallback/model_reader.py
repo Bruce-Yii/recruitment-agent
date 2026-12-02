@@ -411,6 +411,11 @@ def complete_text(prompt: str, *, config: dict | None = None,
             last_exc = None
             break
         except urllib.error.HTTPError as exc:
+            # 429/5xx 是网关侧限流或抖动：退避重试一次，仍失败才 fail-closed。
+            if (exc.code in (408, 425, 429) or exc.code >= 500) and attempt == 0:
+                last_exc = exc
+                time.sleep(5.0)
+                continue
             raise ModelUnavailable("model_call_failed", f"LLM endpoint returned HTTP {exc.code}",
                                    cause_type="HTTPError", retryable=exc.code in (408, 425, 429) or exc.code >= 500) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:

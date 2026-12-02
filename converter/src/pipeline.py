@@ -134,10 +134,14 @@ def validate_and_gate(extracted: dict, llm: dict) -> dict:
         skills = _validate_entries(raw_candidate.get("skills"), page_map=page_map, field="skills", errors=errors)
         candidate = {"name": name, "phone": phone, "email": email,
                      "education": education, "work_experience": work, "skills": skills}
-        core = [name, phone, email]
-        if all(core) and not any(e.get("reason") in ("quote_not_in_page_text", "page_out_of_range", "empty_value", "missing")
-                                 for e in errors if e.get("field") in ("name", "phone", "email")):
-            terminal = "PENDING_REVIEW" if any(f and f["source"] == "vision" for f in core) else "READY"
+        # P1 身份口径：READY = name 存在 + (phone 或 email 至少一个) 且抽出的联系方式
+        # 全部是 native、且没有任何 quote 失败。少一个联系方式不再一律 PENDING。
+        contact = [field for field in (phone, email) if field]
+        contact_errors = [e for e in errors if e.get("field") in ("phone", "email")]
+        name_ok = name is not None and not [e for e in errors if e.get("field") == "name"]
+        native_contact = bool(contact) and all(field["source"] == "native" for field in contact)
+        if name_ok and native_contact and not contact_errors:
+            terminal = "READY"
         else:
             terminal = "PENDING_REVIEW"
     return {
