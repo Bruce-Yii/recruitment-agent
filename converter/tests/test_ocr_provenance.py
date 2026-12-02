@@ -254,7 +254,8 @@ def test_sparse_decorative_bad_glyphs_preserve_native_identity_provenance(tmp_pa
     doc = fitz.open()
     page = doc.new_page(width=595, height=842)
     page.insert_text((40, 60), "Alex Chen  AI Product Manager", fontsize=14)
-    page.insert_text((40, 90), "\ufffd13800138000  \ufffdalex.chen@example.com  \ufffdGitHub", fontsize=11)
+    # Built-in Helvetica drops U+FFFD on insert_text; (cid:N) survives verbatim and hits _BAD_GLYPH_RE.
+    page.insert_text((40, 90), "(cid:104)13800138000  (cid:105)alex.chen@example.com  (cid:106)GitHub", fontsize=11)
     page.insert_text((40, 130), "Education: B.S. Artificial Intelligence, 2023.09 - 2027.06", fontsize=11)
     page.insert_text((40, 165), "Experience: Built an AIGC video analysis workflow with multi-model routing and evaluation metrics across 200 test cases.", fontsize=11)
     doc.save(str(pdf))
@@ -284,7 +285,7 @@ def test_heavily_corrupted_page_still_uses_whole_page_ocr_with_ocr_provenance(tm
     pdf = tmp_path / "corrupted_page.pdf"
     doc = fitz.open()
     page = doc.new_page(width=595, height=842)
-    page.insert_text((40, 60), "\ufffd" * 40, fontsize=12)
+    page.insert_text((40, 60), "(cid:104)" * 20, fontsize=12)
     doc.save(str(pdf))
     doc.close()
 
