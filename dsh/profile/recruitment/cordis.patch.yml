@@ -84,7 +84,7 @@
         displayName: Trae Local · OpenAI 兼容
         apiKeyEnv: TRAE_LOCAL_API_KEY
         api: openai-completions
-        baseURL: http://localhost:7864/v1
+        baseURL: http://localhost:7865/v1
         models:
           - id: cn:deepseek-v4.1-flash
             name: DeepSeek V4.1 Flash (Trae)
