@@ -469,6 +469,58 @@ const OUTPUT_SCHEMA: Record<string, unknown> = {
   additionalProperties: false,
 }
 
+/**
+ * PR-1.5：PENDING_REVIEW 的**正常结构化结果**（不是异常）。
+ *
+ * 视觉兜底读出的简历或身份字段不足的材料，已落 `conversion_run` + `review_queue`，
+ * 这里返回 review_item_id 让下游（面板/S7–S10）能继续；它与普通入库结果是两个封闭分支。
+ */
+const PENDING_REVIEW_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    tool: { type: 'string' },
+    contract_version: { type: 'string' },
+    status: { type: 'string', enum: ['OK'] },
+    terminal_state: { type: 'string', enum: ['PENDING_REVIEW'] },
+    created: { type: 'boolean' },
+    candidate_created: { type: 'boolean' },
+    idempotent_replay: { type: 'boolean' },
+    review_item_id: { type: 'string' },
+    run_id: { type: 'string' },
+    job_id: { type: 'string' },
+    candidate: { type: 'object' },
+    coverage: {
+      type: 'object',
+      properties: {
+        planned: { type: 'number' },
+        actual: { type: 'number' },
+        ratio: { type: 'number' },
+      },
+      required: ['planned', 'actual'],
+      additionalProperties: false,
+    },
+    source: {
+      type: 'object',
+      properties: {
+        file_name: { type: 'string' },
+        sha256: { type: 'string' },
+        pages: { type: 'integer' },
+        byte_size: { type: 'integer' },
+        completeness: { type: 'string' },
+        parse_status: { type: 'string' },
+        hard_issue_count: { type: 'integer' },
+      },
+      required: ['file_name', 'sha256', 'pages', 'byte_size', 'completeness', 'parse_status', 'hard_issue_count'],
+      additionalProperties: false,
+    },
+  },
+  required: [
+    'tool', 'contract_version', 'status', 'terminal_state', 'created', 'candidate_created',
+    'idempotent_replay', 'review_item_id', 'run_id', 'job_id', 'coverage', 'source',
+  ],
+  additionalProperties: false,
+}
+
 /** 一次调用的工具级配置（两段都已解析成功）。 */
 export interface IntakeToolConfig {
   readonly converter: ResolvedConverterConfig
@@ -2516,7 +2568,19 @@ function pipelineToConverterOutput(result: import('./parse-pipeline.ts').Pipelin
         provenance: 'native_text', reason: 'read_by_minimal_pipeline', evidence: [],
       },
     },
-    screening: { identity_merge_eligible: ['phone', 'email'], identity_manual_review: [] },
+    screening: (() => {
+      // P1：只把「实际存在且 source=native」的字段写进 identity_merge_eligible；
+      // 模型读出的（vision）联系方式一律进 identity_manual_review，不冒充强身份。
+      const eligible: string[] = []
+      const manual: { field: string, reason: string }[] = []
+      for (const field of ['phone', 'email'] as const) {
+        const entry = (candidate as Record<string, { value?: string, source?: string } | null | undefined>)[field]
+        if (!entry || !entry.value) continue
+        if (entry.source === 'native') eligible.push(field)
+        else manual.push({ field, reason: `provenance=model_read` })
+      }
+      return { identity_merge_eligible: eligible, identity_manual_review: manual }
+    })(),
   }
 }
 
@@ -2586,8 +2650,22 @@ export function createApplicationIntakeTool(
       + 'failure rolls back everything, and repeats are idempotent. The source application is never modified.',
     parameters: PARAMETERS_SCHEMA,
     output: {
-      schema: OUTPUT_SCHEMA,
+      // PR-1.5：两个封闭分支 —— 正常入库 / PENDING_REVIEW（落 review_queue 后返回结构化结果）。
+      schema: { oneOf: [OUTPUT_SCHEMA, PENDING_REVIEW_SCHEMA] },
       render(_args: unknown, value: unknown): readonly TextBlock[] {
+        const pending = value as { terminal_state?: string, review_item_id?: string,
+          candidate?: { name?: { value?: string } } | null }
+        if (pending.terminal_state === 'PENDING_REVIEW') {
+          const name = pending.candidate?.name?.value
+          return [{
+            type: 'text',
+            text: [
+              '材料已读出，但需要人工确认后才入档（视觉补读或身份字段不足）。',
+              `候选人：${name ?? '未读出姓名'}`,
+              '状态：待人工确认（未自动合并任何已有档案）',
+            ].join('\n'),
+          }]
+        }
         const v = value as IntakeValue
         // O1 残留修复：模型只读到 render 文本（结构化 value 不进模型上下文）。人读正文一律用
         // **业务标识**（岗位 code+标题 / 阶段 / 生命周期 / 状态）和**短号**（UUID 末 4 位、
@@ -2681,19 +2759,38 @@ export function createApplicationIntakeTool(
           })
         }
         if (pipeline.terminal_state === 'PENDING_REVIEW') {
+          // P1（PR-1.5）：落库成功后返回**正常结构化结果**，不再当异常抛；
+          // 下游据此看到 terminal_state=PENDING_REVIEW + review_item_id，能继续 S7–S10。
           const pool = createPool(cfg.database)
+          let pending: { runId: string, reviewId: string }
           try {
-            const pending = await withActor(pool, database.actor_id, async (client) =>
+            pending = await withActor(pool, database.actor_id, async (client) =>
               persistPendingReview(client, database, pipeline, basename(source.real_path)))
-            throw contractError('PENDING_REVIEW', {
-              reason_code: 'PENDING_REVIEW',
-              message: '简历已读出但来源是视觉兜底或身份字段不足，已进入待人工确认队列（未自动合并旧候选人）',
-              detail: { terminal_state: 'PENDING_REVIEW', review_item_id: pending.reviewId,
-                        run_id: pending.runId, candidate: pipeline.candidate,
-                        coverage: pipeline.coverage },
-            })
           } finally {
             await closePool(pool)
+          }
+          return {
+            tool: TOOL_NAME,
+            contract_version: CONTRACT_VERSION,
+            status: 'OK',
+            terminal_state: 'PENDING_REVIEW',
+            created: false,
+            candidate_created: false,
+            idempotent_replay: false,
+            review_item_id: pending.reviewId,
+            run_id: pending.runId,
+            candidate: pipeline.candidate,
+            coverage: pipeline.coverage,
+            job_id: args.job_id as string,
+            source: {
+              file_name: basename(source.real_path),
+              sha256: pipeline.source_sha256,
+              pages: pipeline.page_count,
+              byte_size: 0,
+              completeness: 'partial',
+              parse_status: 'NEEDS_REVIEW',
+              hard_issue_count: 0,
+            },
           }
         }
         output = pipelineToConverterOutput(pipeline)
