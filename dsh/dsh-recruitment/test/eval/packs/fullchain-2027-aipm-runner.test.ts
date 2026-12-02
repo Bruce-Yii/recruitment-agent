@@ -165,3 +165,35 @@ describe('D-215 回归：剥离“严禁据此判 REJECT”指令句与区分“
     assert.equal(res.pass, true, JSON.stringify(res))
   })
 })
+
+describe('D-215 补洞：解析真实 Host event:tool SSE 并硬验 recruitment_* 工具调用', () => {
+  test('parseSseReply 正确提取 agent-turn.ts 发出的 event:tool start 名称且不把 done/diag 混入正文', () => {
+    const raw = [
+      'event: diag',
+      'data: {"kind":"tools","tools":["recruitment_resume_read"]}',
+      '',
+      'event: tool',
+      'data: {"name":"recruitment_resume_read","status":"start","input":{}}',
+      '',
+      'event: tool',
+      'data: {"name":"recruitment_resume_read","status":"done"}',
+      '',
+      'event: delta',
+      'data: {"text":"建议 ADVANCE"}',
+      '',
+      'event: done',
+      'data: {"turn_id":"t1"}',
+      '',
+    ].join('\n')
+    const parsed = parseSseReply(raw)
+    assert.equal(parsed.text, '建议 ADVANCE')
+    assert.deepEqual(parsed.toolCalls, ['recruitment_resume_read'])
+  })
+
+  test('live 本地简历未调用任何 recruitment_* 工具时，即使文本命中关键词也必须判 FAIL', () => {
+    const noTool = evaluateLocalResumeVerdict('各维度符合，建议 ADVANCE，一面追问项目细节。', 'ADVANCE', [], [])
+    assert.equal(noTool.pass, false)
+    const withTool = evaluateLocalResumeVerdict('各维度符合，建议 ADVANCE，一面追问项目细节。', 'ADVANCE', [], ['recruitment_screening_evaluate'])
+    assert.equal(withTool.pass, true)
+  })
+})

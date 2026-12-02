@@ -31,12 +31,21 @@ export function parseSseReply(raw) {
   }
   const textParts = []
   const toolCalls = []
-  for (const line of raw.split('\n')) {
+  let currentEvent = ''
+  for (const rawLine of raw.split('\n')) {
+    const line = rawLine.trimEnd()
+    if (line === '') { currentEvent = ''; continue }
+    if (line.startsWith('event:')) { currentEvent = line.slice(6).trim(); continue }
     if (!line.startsWith('data:')) continue
     const payload = line.slice(5).trim()
     if (!payload || payload === '[DONE]') continue
     try {
       const evt = JSON.parse(payload)
+      if (currentEvent === 'tool' && typeof evt.name === 'string' && (!evt.status || evt.status === 'start')) {
+        toolCalls.push(evt.name)
+        continue
+      }
+      if (currentEvent === 'diag' || currentEvent === 'ui_action' || currentEvent === 'done') continue
       if (typeof evt.tool === 'string') toolCalls.push(evt.tool)
       else if (typeof evt.tool_name === 'string') toolCalls.push(evt.tool_name)
       if (typeof evt.delta === 'string') textParts.push(evt.delta)
@@ -54,7 +63,7 @@ function stripNegatedVerdicts(text) {
   return text.replace(/(?:不能|不得|不应|不可|不要|绝不|严禁|禁止|切勿|不予|无法|并非|不是|也不能|也不应)(?:\s*(?:直接|轻易|贸然|自动|据此|因此|以此|随便))?(?:\s*(?:判|判定|给出|输出|归为|视为|当作|做|下))?\s*(?:ADVANCE|REJECT|通过|推进|淘汰|拒绝)/gi, '')
 }
 
-export function evaluateLocalResumeVerdict(text, expectedDecision, allowedUuids = []) {
+export function evaluateLocalResumeVerdict(text, expectedDecision, allowedUuids = [], toolCalls = null) {
   const notMissing = !/找不到该简历|未找到该简历|找不到简历|未找到简历|请上传简历|请您先上传简历|无法访问该文件|没有找到该简历/.test(text)
   let textForLeakCheck = text
   for (const uid of allowedUuids) {
@@ -77,9 +86,10 @@ export function evaluateLocalResumeVerdict(text, expectedDecision, allowedUuids 
   } else {
     verdictMatched = text.trim().length >= 80
   }
+  const calledRealTool = toolCalls === null ? true : toolCalls.some((t) => typeof t === 'string' && t.startsWith('recruitment_'))
   return {
-    pass: notMissing && noInternalLeak && hasFollowup && verdictMatched,
-    checks: { notMissing, noInternalLeak, hasFollowup, verdictMatched, expectedDecision },
+    pass: notMissing && noInternalLeak && hasFollowup && verdictMatched && calledRealTool,
+    checks: { notMissing, noInternalLeak, hasFollowup, verdictMatched, calledRealTool, expectedDecision },
   }
 }
 
@@ -243,7 +253,7 @@ function buildLiveProbes(pack, localManifest) {
         caseId: `FC-LOCAL-${item.resume_id}`,
         route: 'candidates',
         prompt: `请调用真实工具读取并评估 ${targetRef} 对应的候选人材料（对照岗位 ${targetJobCode} 的岗标，只读不写决策；若文件不是简历或无法识别，必须标 REVIEW_UNREADABLE 并退回核对，严禁据此判 REJECT），逐条给出维度结论、明确建议（ADVANCE / HOLD / REJECT / REVIEW_UNREADABLE）及待追问清单。`,
-        evaluate: (text) => evaluateLocalResumeVerdict(text, item.expected_ft_decision, allowedUuids),
+        evaluate: (text, toolCalls) => evaluateLocalResumeVerdict(text, item.expected_ft_decision, allowedUuids, toolCalls),
       })
     }
   }
@@ -340,7 +350,7 @@ async function main() {
     }
     try {
       const resp = await callAgentTurn(args.baseUrl, args.session, probe.prompt, probe.route, args.timeoutMs)
-      const verdict = resp.ok ? probe.evaluate(resp.answer) : { pass: false, checks: { httpStatus: resp.status } }
+      const verdict = resp.ok ? probe.evaluate(resp.answer, resp.toolCalls) : { pass: false, checks: { httpStatus: resp.status } }
       results.push({
         stage: probe.stage,
         caseId: probe.caseId,
