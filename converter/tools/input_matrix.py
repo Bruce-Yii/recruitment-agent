@@ -73,7 +73,7 @@ def run_fallback(path: Path, pages: list[int], timeout: int = 420) -> dict:
     return response
 
 
-def classify(path: Path) -> dict:
+def classify(path: Path, page_cap: int = 8) -> dict:
     started = time.perf_counter()
     outcome = run_converter(path)
     if not outcome.get("ok"):
@@ -105,9 +105,8 @@ def classify(path: Path) -> dict:
         pages = trigger_pages or ([1] if codes else [])
         if not pages:
             pages = list(range(1, int((result.get("meta") or {}).get("pages") or 1) + 1))
-        # 单文件最多补读 8 页：批量回归不能让一本 69 页的册子拖垮整批；
-        # 截断必须如实记录，不能把“没跑完”说成“通过”。
-        page_cap = 8
+        # 单文件补读页上限（matrix/files=8，batch=2）：批量回归不能让一本 69 页的
+        # 册子或几十份低文本文件拖垮整批；截断必须如实记录。
         if len(pages) > page_cap:
             pages = pages[:page_cap]
         fallback = run_fallback(path, pages, timeout=420)
@@ -221,7 +220,7 @@ def main(argv=None) -> int:
                             "reason": "file_missing", "expected": case.get("expected")})
             continue
         print(f"[{case['id']}] {path.name} ...", flush=True)
-        record = classify(path)
+        record = classify(path, 2 if args.mode == "batch" else 8)
         record["id"] = case["id"]
         if "expected" in case:
             record["expected"] = case["expected"]
