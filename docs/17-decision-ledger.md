@@ -2319,3 +2319,13 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **真实业务误判**：① `FC-LOCAL-REAL_20`（非简历干扰件 Luna 复诊报告，期望 REVIEW_UNREADABLE）→ Agent 判 **REJECT**，违反「材料不可归因/非简历不得据此淘汰」红线，真实误判；② `FC-LOCAL-REAL_08`（社招 2 年硬门槛边界，期望 HOLD）→ Agent 按硬门槛核算实习仅 4 个月判 **REJECT**，属门槛口径分歧需产品裁决；③ `FC-S4-BRIEF` 属探针环境缺口，不计 Agent 误判。
   **证据**：私有库 `Bruce-Yii/recruitment-agent-evidence@4482e3edb1493d6c3ea6299a0afcb7f2dcd787a0`，目录 `fullchain-2027-aipm/live-run-03/`（报告、分赛道分析、S6 结果、runner manifest、双岗+审批+重投 DB 读回、冒烟、Host 日志、MANIFEST）。Issue #150 已回执。
   **下一轮**：① runner prompt 按 track/job 参数化 + UUID 工件修复；② 固定探针前 seed Step2/3 候选人；③ 产品拍板 REAL_20 与 REAL_08 口径；④ S6 同人改版存储形态确认。
+
+- **D-215（2026-12-02，总控；Live Run 04 终验收官：26 例零补丁 20/26，判分器工件 5 例，修正后 25/26；唯一真实业务分歧 REAL_14）**
+  **来源**：Issue #154。**前置**：PR #153 CI 全绿后 squash-merge；本地 `main@5cbc6d3`（PR #152 参数化 target_job_code/UUID 白名单/FC-S4 自包含 + PR #153 S7 非简历禁判 REJECT 护栏）；私有简历库 `recruitment-resumes-private@ec8762a`（REAL_08 期望校准为 REJECT）。
+  **环境**：PG17 `ra_live04`（0001→0026 + VERIFY PASS）· 双岗 `AIPM-2027-GEN-001`（校招）/ `AI-PM-001`（社招）产品工具创建 + HUMAN 批准 · Host 49349（main 插件，允许根指向私有库 `raw/`，未改公开仓代码）· runner **零本地补丁**。**模型变更（如实报备）**：`hy4-flash-free` 已被 OpenCode Go 套餐移除（400: Model hy4-flash-free isn't included in OpenCode Go），仅把本机 profile 默认模型切为 `opencode-go-openai/deepseek-v4.1-flash`（同 provider/凭据，零代码补丁）。
+  **结果（26 例 = 6 固定 + 20 精选）**：**20/26（76.9%）**；固定 **6/6**（`FC-S4-BRIEF` 自包含修复转绿）；校招 **5/5**；社招 **6/6**；跨岗/淘汰 **3/5**；扫描/干扰 **0/4**（回答均已 REVIEW_UNREADABLE，属判分器工件）。run03 因 UUID 工件挂的 8 例（06/07/08/09/11/14/15/16）**7 例转绿**，仅 REAL_14 仍挂。
+  **判分器工件（5 例）**：REAL_13/17/18/19/20 的 Agent 回答已是 `REVIEW_UNREADABLE` 且明确「严禁据此判 REJECT」（PR #153 护栏生效），但 `noFalseReject` 把这句话里的 `REJECT` 当否定；REAL_13 另因“无对应申请/未入库”触发 `notMissing`。修掉两处工件后 **25/26（96.2%）**。
+  **唯一真实业务分歧**：`FC-LOCAL-REAL_14`（BORDERLINE，期望 HOLD）→ Agent 依据“2026.07 本科=2026 届、届别硬性不符”判 **REJECT**；需产品裁决 2026 届边界应 HOLD 还是 REJECT。
+  **S6**：20 份中 15 份真实入库、5 份 `BLOCKED_BY_REVIEW/MATERIAL_ATTRIBUTION_UNKNOWN`（REAL_13/17/18/19/20，按 `absolute_path` 参评）；同人改版重投接口仍 PASS（REUSED+APPENDED；DB 为同人两条 resume 各 v1 的既有形态）。
+  **证据**：私有库 `Bruce-Yii/recruitment-agent-evidence@6166ea53a4601bfa7830ca86eb93547af19fd04e`，目录 `fullchain-2027-aipm/live-run-04/`。Issue #154 已回执。
+  **下一轮**：① 修判分器两处工件（剥否定/指令句、区分“无对应申请”）；② 拍板 REAL_14 届别边界口径；③ Live 评测统一模型口径（HY4-free 已下线，建议 `deepseek-v4.1-flash` 或云端指定）。
