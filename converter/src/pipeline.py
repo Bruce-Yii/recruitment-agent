@@ -127,8 +127,10 @@ def validate_and_gate(extracted: dict, llm: dict) -> dict:
         reason = "resume"
         raw_candidate = llm.get("candidate") if isinstance(llm.get("candidate"), dict) else {}
         name = _validate_field(raw_candidate.get("name"), page_map=page_map, field="name", errors=errors, require=True)
-        phone = _validate_field(raw_candidate.get("phone"), page_map=page_map, field="phone", errors=errors, require=True)
-        email = _validate_field(raw_candidate.get("email"), page_map=page_map, field="email", errors=errors, require=True)
+        # 联系方式不是必填：只有「字段出现但值空 / 页码越界 / quote 不在原文」才算错误。
+        # 缺失一个联系方式不再记 missing，否则单联系方式的真简历永远进不了 READY。
+        phone = _validate_field(raw_candidate.get("phone"), page_map=page_map, field="phone", errors=errors, require=False)
+        email = _validate_field(raw_candidate.get("email"), page_map=page_map, field="email", errors=errors, require=False)
         education = _validate_entries(raw_candidate.get("education"), page_map=page_map, field="education", errors=errors)
         work = _validate_entries(raw_candidate.get("work_experience"), page_map=page_map, field="work_experience", errors=errors)
         skills = _validate_entries(raw_candidate.get("skills"), page_map=page_map, field="skills", errors=errors)

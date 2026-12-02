@@ -2769,6 +2769,12 @@ export function createApplicationIntakeTool(
           } finally {
             await closePool(pool)
           }
+          // 与 PENDING_REVIEW_SCHEMA 逐键对齐：coverage 只留 planned/actual（ratio 为 null 时不写），
+          // candidate 为空时省略该键，byte_size 取真实文件大小（契约禁止用 0 冒充）。
+          const coverage = pipeline.coverage
+          const projectedCoverage = coverage.ratio === null
+            ? { planned: coverage.planned, actual: coverage.actual }
+            : { planned: coverage.planned, actual: coverage.actual, ratio: coverage.ratio }
           return {
             tool: TOOL_NAME,
             contract_version: CONTRACT_VERSION,
@@ -2779,14 +2785,14 @@ export function createApplicationIntakeTool(
             idempotent_replay: false,
             review_item_id: pending.reviewId,
             run_id: pending.runId,
-            candidate: pipeline.candidate,
-            coverage: pipeline.coverage,
             job_id: args.job_id as string,
+            ...(pipeline.candidate ? { candidate: pipeline.candidate as Record<string, unknown> } : {}),
+            coverage: projectedCoverage,
             source: {
               file_name: basename(source.real_path),
               sha256: pipeline.source_sha256,
               pages: pipeline.page_count,
-              byte_size: 0,
+              byte_size: statSync(source.real_path).size,
               completeness: 'partial',
               parse_status: 'NEEDS_REVIEW',
               hard_issue_count: 0,

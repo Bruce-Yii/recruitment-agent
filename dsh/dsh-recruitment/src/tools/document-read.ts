@@ -542,7 +542,12 @@ async function readViaPipeline(
 ): Promise<DocumentReadValue> {
   // P0（PR-1.5）：三层管道入口必须先过与原生读取同一条沙箱判定，
   // 绝不允许因为走子进程就绕过 allowed_roots / 绝对路径 / 存在性校验。
-  assertReadableFile(filePath, cfg)
+  try {
+    assertReadableFile(filePath, cfg)
+  } catch (error) {
+    // 与原生读取同一条错误映射：DocumentReadError -> 稳定工具错误码（FORBIDDEN / NOT_FOUND / INVALID_ARGS）。
+    rethrowAsToolError(error)
+  }
   const result: PipelineResult = await runParsePipeline(cfg, filePath, signal)
   const text = result.pages.map((page) => page.text).join('\n')
   const blocks = result.pages.map((page, index) => ({
