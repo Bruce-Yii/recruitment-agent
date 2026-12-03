@@ -46,7 +46,17 @@ const JOB_ID = '11111111-1111-4111-8111-000000000401' // DEMO-BE-001（OPEN，ru
 const SCREENING_CONFIRMATION = '我确认：林承宇这条申请初筛通过，推进到面试。'
 const STAGE_CONFIRMATION = '我确认：林承宇这一轮面试通过，进入下一轮。'
 /** 固定面试时间：本轮（2026-11-14）之后、可重复执行期间有效；过期后需更新。 */
+// 历史固定日期（已过期，仅保留作对照）；实际排期一律用 FUTURE_START_AT。
 const SCHEDULED_START_AT = '2026-12-02T10:00:00+08:00'
+
+/** 负例 HOP 的排期时间：**相对当前时间**，避免固定日期过期后误报 START_IN_PAST。 */
+const FUTURE_START_AT = (() => {
+  const at = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+  const pad = (n) => String(n).padStart(2, '0')
+  const off = -at.getTimezoneOffset()
+  const sign = off >= 0 ? '+' : '-'
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}:00${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`
+})()
 // 幂等键在 S6 之后按 application_id 生成（见下方 scheduleKey / scorecardKey）：
 // 同一条申请重跑 → 同一个键 → replay；不同申请互不串键（否则会 IDEMPOTENCY_KEY_REUSED）。
 /** 合成候选人的强标识（与 fixtures/build_synthetic_resume.py 生成 PDF 里的值一致）。
@@ -667,7 +677,7 @@ const scheduleDeniedArgs = {
   application_id: applicationId,
   round_no: 2,
   slot_code: 'DEFAULT',
-  scheduled_start_at: '2026-12-03T10:00:00+08:00',
+  scheduled_start_at: FUTURE_START_AT,
   duration_minutes: 60,
   timezone: 'Asia/Shanghai',
   delivery_mode: 'VIDEO',
@@ -685,7 +695,7 @@ const scheduleArgs = {
   application_id: applicationId,
   round_no: 1,
   slot_code: 'DEFAULT',
-  scheduled_start_at: SCHEDULED_START_AT,
+  scheduled_start_at: FUTURE_START_AT,
   duration_minutes: 60,
   timezone: 'Asia/Shanghai',
   delivery_mode: 'VIDEO',
