@@ -434,6 +434,11 @@ const TOOL_FACTORIES: Readonly<Record<string, readonly FactoryEntry[]>> = {
     { factory: 'createScreeningEvaluateTool', args: [FAKE_DATABASE] },
     { factory: 'unconfiguredScreeningEvaluateTool', args: [FAKE_ISSUES] },
   ],
+  // Issue #168 P0-A2：review_queue 产品闭环（只读查看 + 人类确认）。
+  'review-queue.ts': [
+    { factory: 'createReviewQueueListTool', args: [FAKE_DATABASE] },
+    { factory: 'createReviewQueueConfirmTool', args: [FAKE_DATABASE, FAKE_DEPS] },
+  ],
   'stage-advance.ts': [
     { factory: 'createStageAdvanceTool', args: [FAKE_DATABASE, FAKE_DEPS] },
     { factory: 'unconfiguredStageAdvanceTool', args: [FAKE_ISSUES] },
@@ -510,6 +515,7 @@ const NOT_A_TOOL_FACTORY: Readonly<Record<string, string>> = {
 const SUB_FACTORIES: Readonly<Record<string, string>> = {
   'business-read.ts:createApplicationGetTool': '由 createBusinessReadTools 组装（本文件已执行该数组工厂）',
   'business-read.ts:createMaterialReadTool': '由 createBusinessReadTools 组装（本文件已执行该数组工厂）',
+  'review-queue.ts:unconfiguredReviewQueueTools': '数组工厂（返回两个同名替身）；两个具名工厂已在 TOOL_FACTORIES 执行',
   'email-fetch.ts:createWiredEmailFetchTool': '生产装配入口（由 apply 注入 runtime 后调用）；未注入时 fail-closed 抛 NOT_CONFIGURED，其 render 与已执行的 createEmailFetchTool 完全相同',
 }
 

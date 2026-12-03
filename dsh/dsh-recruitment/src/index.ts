@@ -52,6 +52,11 @@ import { createJobGetTool, unconfiguredJobGetTool } from './tools/job-get.ts'
 import { createDocumentReadTool, unconfiguredDocumentReadTool } from './tools/document-read.ts'
 import { resolveModelRoute } from './tools/model-route.ts'
 import { createResumeSerializeTool, createStructureValidateTool } from './tools/structure-tools.ts'
+import {
+  createReviewQueueConfirmTool,
+  createReviewQueueListTool,
+  unconfiguredReviewQueueTools,
+} from './tools/review-queue.ts'
 import { resolveConverterConfig, type ConverterConfig } from './tools/converter.ts'
 import {
   createApplicationIntakeTool,
@@ -1100,6 +1105,16 @@ export function apply(
       { identity: actorIdentity, resolveModelRoute: resolveRoute },
     )
     : unconfiguredApplicationIntakeTool([...converter.issues, ...database.issues])
+  // Issue #168 P0-A2：review_queue 产品闭环。只读查看任何人都能调；确认必须过人类闸门。
+  const reviewQueueTools: readonly ReadonlyToolDefinition[] = database.resolved === null
+    ? unconfiguredReviewQueueTools(database.issues)
+    : [
+        createReviewQueueListTool(database.resolved),
+        createReviewQueueConfirmTool(database.resolved, {
+          identity: actorIdentity,
+          approval: resolveApproval(ctx),
+        }),
+      ]
   // S7 只要 database。
   const evaluate = database.resolved === null
     ? unconfiguredScreeningEvaluateTool(database.issues)
