@@ -4,7 +4,7 @@
 // 复用边界（R1 + U0 README §5）：
 //   * 不重新解析 PDF，不 import PyMuPDF；
 //   * 子进程调用复用 src/tools/converter.ts 的 `runConverter`（与现有
-//     recruitment_resume_read 走同一条 CLI、同一个超时和输出上限）；
+//     recruitment_document_read 走同一条 CLI、同一个超时和输出上限）；
 //   * blocks/location/links/completeness/issues 的映射复用
 //     `contracts/map-converter.ts` 的 `mapConverterToDocumentContent`
 //     —— 那是 U0 已用真实 CLI 输出审计过的唯一映射，本文件不再维护第二份

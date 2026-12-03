@@ -284,18 +284,18 @@ test('handoff.owner：非空字符串才生效；null/空串 = 不覆盖；非�
 
 test('tool_class_map 与默认映射 merge：覆盖单键、保留其余默认；未知类 → issue + 忽略', () => {
   const merged = resolveBudgetConfig(
-    { tool_class_map: { recruitment_resume_read: 'DECISION', recruitment_trace_get: 'SCREENING' } },
+    { tool_class_map: { recruitment_document_read: 'DECISION', recruitment_trace_get: 'SCREENING' } },
     {},
   )
-  assert.equal(merged.tool_class_map.recruitment_resume_read, 'DECISION')
+  assert.equal(merged.tool_class_map.recruitment_document_read, 'DECISION')
   assert.equal(merged.tool_class_map.recruitment_trace_get, 'SCREENING')
   assert.equal(merged.tool_class_map.recruitment_screening_evaluate, 'SCREENING')
   assert.equal(merged.tool_class_map.record_human_decision, 'DECISION')
   assert.equal(merged.sources.TOOL_CLASS_MAP, 'profile')
   assert.equal(merged.issues.length, 0)
 
-  const ignored = resolveBudgetConfig({ tool_class_map: { recruitment_resume_read: 'BOGUS' } }, {})
-  assert.equal(ignored.tool_class_map.recruitment_resume_read, 'SCREENING')
+  const ignored = resolveBudgetConfig({ tool_class_map: { recruitment_document_read: 'BOGUS' } }, {})
+  assert.equal(ignored.tool_class_map.recruitment_document_read, 'SCREENING')
   assert.equal(issuesOf(ignored, 'TOOL_CLASS_MAP').length, 1)
 
   const notObject = resolveBudgetConfig({ tool_class_map: 'nope' }, {})

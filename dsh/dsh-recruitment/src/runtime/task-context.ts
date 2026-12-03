@@ -667,7 +667,7 @@ function renderMaterialSection(materials: readonly TaskContextMaterial[], taskTy
   // worker 会话没有人类身份绑定，写工具必然被 DEMO_ACTOR_UNMAPPED 拒绝——在任务书里显式禁止，
   // 避免 Agent 按 skill 惯性去做 S6 写库（现场 attempt1/2 就是这样从"解析"跑偏成"写库失败"）。
   if (MATERIAL_READ_ONLY_TASK_TYPES.has(taskType)) {
-    lines.push(`- ${taskType} scope: this task is READ-ONLY. The intake/parse row already exists when this task was created (the dispatching event wrote it). Do NOT call write tools (recruitment_application_intake, recruitment_scorecard_submit, recruitment_decision_record, recruitment_application_stage_advance, recruitment_interview_schedule, recruitment_transcript_import, recruitment_job_*): worker sessions have no human identity and every write tool will be refused with DEMO_ACTOR_UNMAPPED.`, '- Use read-only tools to prove the material (e.g. recruitment_resume_read / recruitment_resume_serialize / recruitment_structure_validate with material_path), then report state="succeeded" with result_ref = the material sha256 (or the validated structure digest) and cite the tool result in summary.')
+    lines.push(`- ${taskType} scope: this task is READ-ONLY. The intake/parse row already exists when this task was created (the dispatching event wrote it). Do NOT call write tools (recruitment_application_intake, recruitment_scorecard_submit, recruitment_decision_record, recruitment_application_stage_advance, recruitment_interview_schedule, recruitment_transcript_import, recruitment_job_*): worker sessions have no human identity and every write tool will be refused with DEMO_ACTOR_UNMAPPED.`, '- Use read-only tools to prove the material (e.g. recruitment_document_read / recruitment_resume_serialize / recruitment_structure_validate with material_path), then report state="succeeded" with result_ref = the material sha256 (or the validated structure digest) and cite the tool result in summary.')
   }
   return lines
 }
@@ -1232,7 +1232,7 @@ export function createStoreTaskContextSource(
         unknowns,
         materials,
         // P0-3：把"用哪份材料、走哪个只读工具"写成可直接执行的工具提示（比让模型自己找工具可靠）。
-        ...(materials.some((material) => material.material_path !== undefined) ? { tool_hints: materials.filter((material) => material.material_path !== undefined).map((material) => ({ name: 'recruitment_resume_read', reason: 'read the verified material bytes with the exact material_path (read-only) before concluding', args: { path: material.material_path } })) } : {}),
+        ...(materials.some((material) => material.material_path !== undefined) ? { tool_hints: materials.filter((material) => material.material_path !== undefined).map((material) => ({ name: 'recruitment_document_read', reason: 'read the verified material bytes with the exact material_path (read-only) before concluding', args: { path: material.material_path } })) } : {}),
       }
       return mergeFacts(base, facts)
     },

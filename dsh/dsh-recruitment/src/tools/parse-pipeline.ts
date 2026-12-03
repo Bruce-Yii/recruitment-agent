@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 
 import type { ResolvedConverterConfig } from './converter.ts'
 import { RecruitmentToolError } from './errors.ts'
+import type { ModelRoute } from './model-route.ts'
 
 export type PipelineTerminalState = 'READY' | 'PENDING_REVIEW' | 'NON_RESUME' | 'UNREADABLE'
 
@@ -50,14 +51,24 @@ export interface PipelineResult {
 
 const TERMINALS: readonly PipelineTerminalState[] = ['READY', 'PENDING_REVIEW', 'NON_RESUME', 'UNREADABLE']
 
-/** Product path is active only when the real model endpoint is configured. */
+/**
+ * 模型路由是否可用。
+ *
+ * PR-2：不再要求用户另配 `RECRUITMENT_VISION_*`。`resolveModelRoute()` 会先用可选的
+ * env 覆盖，再用 DSH 已配好的 Agent 默认模型；只有两者都拿不到时才返回 null。
+ * 这里的 `env` 参数保留给测试注入（真正的解析在 model-route.ts）。
+ */
 export function isParsePipelineConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return Boolean(env.RECRUITMENT_VISION_ENDPOINT && env.RECRUITMENT_VISION_API_KEY && env.RECRUITMENT_VISION_MODEL)
+  return Boolean(
+    (env.RECRUITMENT_VISION_ENDPOINT && env.RECRUITMENT_VISION_API_KEY && env.RECRUITMENT_VISION_MODEL)
+    || env.RECRUITMENT_MODEL_ROUTE_READY === '1',
+  )
 }
 
 export async function runParsePipeline(
   cfg: ResolvedConverterConfig,
   filePath: string,
+  route: ModelRoute | null,
   signal?: AbortSignal,
 ): Promise<PipelineResult> {
   const python = cfg.python_bin
@@ -65,7 +76,16 @@ export async function runParsePipeline(
   const stdout = await new Promise<string>((resolve, reject) => {
     const child = spawn(python, ['-m', 'src.pipeline', filePath], {
       cwd: cfg.converter_dir,
-      env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+      // 把解析好的模型路由透传给 Python 子进程（不落盘、不写日志）。
+      env: {
+        ...process.env,
+        PYTHONIOENCODING: 'utf-8',
+        ...(route === null ? {} : {
+          RECRUITMENT_VISION_ENDPOINT: route.baseURL,
+          RECRUITMENT_VISION_MODEL: route.model,
+          RECRUITMENT_VISION_API_KEY: route.apiKey,
+        }),
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let out = ''

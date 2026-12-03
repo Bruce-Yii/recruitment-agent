@@ -4,7 +4,6 @@
 // 依赖只有 tools 服务：注册表就绪后 apply 才会被调用。
 //
 // 工具全集（S3–S10 一条 Golden Path，按阶段）：
-//   recruitment_resume_read            读本地简历 PDF（真调 converter/）
 //   recruitment_resume_serialize       结构化的有序文本投影
 //   recruitment_structure_validate     校验模型给出的结构化结果
 //   recruitment_candidate_get          查候选人（stub，等 PG 接线）
@@ -40,7 +39,7 @@
 //              recruitment_candidate_constraint，合计工具数 30 → 31 → 32 → 33）。
 //
 // 缺任何一段时**工具仍然注册**，但调用返回 NOT_CONFIGURED 并列出缺什么——
-// 不静默降级、不假装能读、不返回假数据（沿用 unconfiguredResumeReadTool 的既有做法）。
+// 不静默降级、不假装能读、不返回假数据（沿用 notConfiguredTool 的既有做法）。
 import type { Context } from '@deepseek-ai/cordis'
 import type { ReadonlyToolDefinition } from './tools/definition.ts'
 import { createCandidateGetTool, unconfiguredCandidateGetTool } from './tools/candidate-get.ts'
@@ -50,8 +49,8 @@ import {
   unconfiguredBusinessReadTools,
 } from './tools/business-read.ts'
 import { createJobGetTool, unconfiguredJobGetTool } from './tools/job-get.ts'
-import { createResumeReadTool } from './tools/resume-read.ts'
 import { createDocumentReadTool, unconfiguredDocumentReadTool } from './tools/document-read.ts'
+import { resolveModelRoute } from './tools/model-route.ts'
 import { createResumeSerializeTool, createStructureValidateTool } from './tools/structure-tools.ts'
 import { resolveConverterConfig, type ConverterConfig } from './tools/converter.ts'
 import {
@@ -62,14 +61,6 @@ import {
   createScreeningEvaluateTool,
   unconfiguredScreeningEvaluateTool,
 } from './tools/screening-evaluate.ts'
-import {
-  createPageImageTool,
-  unconfiguredPageImageTool,
-} from './tools/page-image.ts'
-import {
-  createModelTextMergeTool,
-  unconfiguredModelTextMergeTool,
-} from './tools/vision-fallback.ts'
 import {
   createJobCreateTool,
   createJobUpdateTool,
@@ -404,38 +395,6 @@ function withStructuredResultContract(tool: ReadonlyToolDefinition): ReadonlyToo
   return { ...tool, description: `${tool.description}\n\n${STRUCTURED_RESULT_CONTRACT}` }
 }
 
-/**
- * 配置不完整时用的替身：注册同一个工具名，但调用即报 NOT_CONFIGURED。
- * 这样模型能看见"为什么读不了"，而不是看到一个不存在的工具。
- */
-function unconfiguredResumeReadTool(issues: readonly string[]): ReadonlyToolDefinition {
-  return {
-    name: 'recruitment_resume_read',
-    description:
-      'Read one local resume PDF. Currently NOT CONFIGURED: the plugin config is missing '
-      + 'python_bin / converter_dir / allowed_roots. Calls return NOT_CONFIGURED.',
-    parameters: {
-      type: 'object',
-      properties: {
-        path: { type: 'string' },
-      },
-      required: ['path'],
-      additionalProperties: false,
-    },
-    output: {
-      schema: { type: 'object', additionalProperties: true },
-      render(): readonly { type: 'text'; text: string }[] {
-        return [{ type: 'text', text: `recruitment_resume_read is not configured: ${issues.join('; ')}` }]
-      },
-    },
-    async execute(): Promise<unknown> {
-      throw new RecruitmentToolError(
-        'NOT_CONFIGURED',
-        `resume reader is not configured: ${issues.join('; ')}`,
-      )
-    },
-  }
-}
 
 /**
  * 配置不完整时用的通用替身（S10 三个工具没有自己的 `unconfigured*`）。
@@ -1114,9 +1073,6 @@ export function apply(
     }
   }
 
-  const resumeRead = converter.resolved === null
-    ? unconfiguredResumeReadTool(converter.issues)
-    : createResumeReadTool(converter.resolved)
   // 结构化层两端：序列化（给模型看）与校验（防幻觉）。
   // 未配置时也注册占位（注释与行为必须一致：模型看到的是"为什么不能用"，不是一个消失的工具）。
   const structureTools = converter.resolved === null
@@ -1134,11 +1090,14 @@ export function apply(
     ]
     : [createResumeSerializeTool(converter.resolved), createStructureValidateTool(converter.resolved)]
 
+  // PR-2：三层管道的模型路由复用 DSH 已配好的 Agent 默认模型（可选被 RECRUITMENT_VISION_* 覆盖）。
+  // 惰性解析：每次 execute 重读，换模型/换凭据无需重启；解析不到则回退既有读取器路径。
+  const resolveRoute = async () => resolveModelRoute(ctx as unknown as Parameters<typeof resolveModelRoute>[0], env)
   // S6 两段配置都要：没有 converter 读不了 PDF，没有 database 落不了库。
   const intake = converter.resolved !== null && database.resolved !== null
     ? createApplicationIntakeTool(
       { converter: converter.resolved, database: database.resolved },
-      { identity: actorIdentity },
+      { identity: actorIdentity, resolveModelRoute: resolveRoute },
     )
     : unconfiguredApplicationIntakeTool([...converter.issues, ...database.issues])
   // S7 只要 database。
@@ -1170,15 +1129,7 @@ export function apply(
   // 之前解析层能力齐全但没暴露成工具，agent 调不到（R2 假接线）。
   const documentRead = converter.resolved === null
     ? unconfiguredDocumentReadTool(converter.issues)
-    : createDocumentReadTool(converter.resolved)
-  // 模型兜底两步（D-81）：A 渲染交图（agent 自己用 read_image 读）、
-  // B 校验后合并。两步都只要 converter，不调模型、不写库。
-  const pageImage = converter.resolved === null
-    ? unconfiguredPageImageTool(converter.issues)
-    : createPageImageTool(converter.resolved)
-  const modelTextMerge = converter.resolved === null
-    ? unconfiguredModelTextMergeTool(converter.issues)
-    : createModelTextMergeTool(converter.resolved)
+    : createDocumentReadTool(converter.resolved, { resolveModelRoute: resolveRoute })
 
   // ── S3 岗位线：只要 database。写路径与读路径同一个库，没配置就报 NOT_CONFIGURED，
   // 绝不退回 fixture（那会让岗位数据看起来是 LIVE 的假象）。
@@ -1334,8 +1285,7 @@ export function apply(
       ]
 
   const tools: readonly ReadonlyToolDefinition[] = [
-    resumeRead,
-    documentRead,
+      documentRead,
     ...structureTools,
     candidateGet,
     ...businessReadTools,
@@ -1366,8 +1316,6 @@ export function apply(
     workspaceOverview,
     talentRediscovery,
     ...configTools,
-    pageImage,
-    modelTextMerge,
     // 逐条标准人工纠偏（31 → 32）：数据库配置齐全时走真实写事务；缺项时同名替身报 NOT_CONFIGURED。
     database.resolved === null
       ? unconfiguredCriterionOverrideTool(database.issues)

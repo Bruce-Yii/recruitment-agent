@@ -259,7 +259,7 @@ test('工具定义：只读/并发安全/未配置替身 fail-closed/render 无�
   assert.match(tool.output.render({}, { ...value, candidates: [] })[0]!.text, /没有符合条件的历史候选人/)
 })
 
-test('工具面：CHAT_READ_TOOLS 19 个只读工具、0 写工具，含 recruitment_talent_rediscovery', () => {
+test('工具面：CHAT_READ_TOOLS 17 个只读工具、0 写工具，含 recruitment_talent_rediscovery', () => {
   const source = readFileSync(
     fileURLToPath(new URL('../../src/http/agent-turn.ts', import.meta.url)),
     'utf8',
@@ -267,7 +267,7 @@ test('工具面：CHAT_READ_TOOLS 19 个只读工具、0 写工具，含 recruit
   const block = source.match(/const CHAT_READ_TOOLS: readonly string\[\] = \[([\s\S]*?)\n\]/)
   assert.ok(block, '找不到 CHAT_READ_TOOLS 定义')
   const names = [...block![1]!.matchAll(/'([a-z_0-9]+)'/g)].map((match) => match[1]!)
-  assert.equal(names.length, 19, `期望 19 个只读工具，实际 ${names.length}`)
+  assert.equal(names.length, 17, `期望 17 个只读工具，实际 ${names.length}`)
   assert.equal(new Set(names).size, names.length, '只读工具名不得重复')
   assert.ok(names.includes(TALENT_REDISCOVERY_TOOL_NAME))
   for (const writeTool of [

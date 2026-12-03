@@ -1,7 +1,7 @@
 // 恢复计划生成器：`plan(content) -> RecoveryPlan`。
 //
 // 纯函数：不读磁盘、不起子进程、不调模型、不写库。计划描述「谁、对着哪段原文、
-// 做什么」，执行由 U3 在 DSH 里完成（视觉补读走 recruitment_page_image + read_image）。
+// 做什么」，执行由 U3 在 DSH 里完成（视觉补读走 recruitment_document_read 的三层管道）。
 //
 // 分派条件（写死在这里，可测）：
 //   retry          : issue.retryable 且仍有重试预算（默认 1 次），用尽 → human_review
@@ -32,14 +32,14 @@ const DEFAULT_MAX_VISION_PAGES = 20
 const DEFAULT_MAX_RETRIES = 1
 const VISION_DPI = 200
 
-/** 渲染参数镜像 recruitment_page_image 的真实行为：dpi 走配置，不是逐次参数。 */
+/** 视觉补读由三层管道承担（PR-2：独立的渲染工具已删除）。 */
 const RENDER: Omit<VisionRender, 'args'> = {
-  tool: 'recruitment_page_image',
+  tool: 'recruitment_document_read',
   dpi: VISION_DPI,
-  dpi_source: 'RESUME_FALLBACK_DPI 或内置默认 200（工具不接收逐次 dpi 参数）',
+  dpi_source: '由三层管道按 DPI 默认值渲染（工具不接收逐次 dpi 参数）',
   format: 'png',
   page_1_based: true,
-  consumer: 'read_image',
+  consumer: 'pipeline_vlm',
 }
 
 const ACTION_ORDER: readonly SuggestedAction[] = ['retry', 'switch_reader', 'vision_read', 'human_review']
@@ -471,7 +471,7 @@ export function plan(content: unknown, options: PlanOptions = {}): RecoveryPlan 
 
   if (requiresModel) {
     notes.push('计划已生成，本层不调用模型、不渲染页面；实际视觉补读由 U3 经 DSH 触发 '
-      + 'recruitment_page_image + read_image（D-81：不新建模型客户端）。')
+      + 'recruitment_document_read 的三层管道（提取器渲染 + VLM 转写 + 机械校验）。')
   }
   if (modelSupport === 'unsupported') {
     notes.push('当前 model 不支持图像：视觉补读为 BLOCKED，不得声称视觉读取成功（docs/19 G2）。')

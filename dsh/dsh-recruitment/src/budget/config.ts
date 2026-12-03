@@ -53,7 +53,7 @@ export const DEFAULT_TOOL_CLASS_MAP: Readonly<Record<string, BudgetTaskClass>> =
   recruitment_application_get: 'SCREENING',
   recruitment_candidate_get: 'SCREENING',
   recruitment_material_read: 'SCREENING',
-  recruitment_resume_read: 'SCREENING',
+  recruitment_document_read: 'SCREENING',
   recruitment_job_get: 'SCREENING',
   recruitment_interview_get: 'SCREENING',
   recruitment_transcript_read: 'SCREENING',

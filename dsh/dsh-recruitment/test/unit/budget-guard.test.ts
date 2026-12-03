@@ -187,10 +187,10 @@ test('max_steps=1：第 1 次放行、第 2 次拒绝，且第 2 次 steps 已�
     {},
   )
   const runtime = makeRuntime(config, () => usageOf(10))
-  assert.equal(evaluateToolCall({ runtime, exec: agentExec('recruitment_resume_read'), tools: {} }), undefined)
+  assert.equal(evaluateToolCall({ runtime, exec: agentExec('recruitment_document_read'), tools: {} }), undefined)
 
   const denied = denialOf(
-    evaluateToolCall({ runtime, exec: agentExec('recruitment_resume_read'), tools: {} }),
+    evaluateToolCall({ runtime, exec: agentExec('recruitment_document_read'), tools: {} }),
   )
   assert.equal(denied.info.name, 'BUDGET_EXCEEDED_HANDOFF')
   assert.equal(denied.info.code, 'BUDGET_EXCEEDED_HANDOFF')
@@ -225,7 +225,7 @@ test('调用前已超限：拒绝且 steps 不增加（noteDenied 不计步）',
     {},
   )
   const runtime = makeRuntime(config, () => usageOf(11))
-  const denied = denialOf(evaluateToolCall({ runtime, exec: agentExec('recruitment_resume_read'), tools: {} }))
+  const denied = denialOf(evaluateToolCall({ runtime, exec: agentExec('recruitment_document_read'), tools: {} }))
   assert.match(denied.reason, /tokens=11 limit_tokens=10/)
   assert.match(denied.reason, /last_tool=null/)
 
@@ -422,8 +422,8 @@ test('installBudgetGuard：真读 ctx.sessionProjections（四桶）→ 第二�
   )
   const guard = fake.guards[0]!
 
-  assert.equal(guard(agentExec('recruitment_resume_read')), undefined)
-  const denied = denialOf(guard(agentExec('recruitment_resume_read')))
+  assert.equal(guard(agentExec('recruitment_document_read')), undefined)
+  const denied = denialOf(guard(agentExec('recruitment_document_read')))
   assert.match(denied.reason, /tokens=110000 limit_tokens=100000/)
   assert.match(denied.reason, /usage_source=session_projection\.tokenUsage/)
   assert.match(denied.reason, /dsh_step=8/)

@@ -1,6 +1,6 @@
 // 输出契约的形状层（TC §5.1 / §5.3 第 5、6 条）+ "输出里没有 null" 的回归闸门。
 //
-// 背景（真实事故，2026-11-13）：`recruitment_resume_read` 在 `absent` 时返回
+// 背景（真实事故，2026-11-13）：`recruitment_document_read` 在 `absent` 时返回
 // `value: null`，而 schema 写的是 `type: 'string'`，DSH 的校验器不支持 type 数组
 // （`dsh-tools/lib/types/json-schema.js:245`），于是整次调用 INVALID_TOOL_OUTPUT。
 // 68 条单测全绿也没抓到，因为它们从没校验过工具的输出值。
