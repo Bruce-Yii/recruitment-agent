@@ -2476,3 +2476,12 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **顺带修掉的既有时间漂移**：`manual/golden-path/run-golden-path*.mjs` 的 S8 排期原为固定日期（`2026-12-02` / `2026-12-03T10:00+08:00`），已过期导致 `INVALID_ARGS/START_IN_PAST`（HOP6 失败，与本 PR 代码无关但阻断 CI）；改为相对当前时间（+7d / RERUN +14d），并给 deny 负例单独窗口（`DENIED_START_AT`，避免与 allow-once 抢同一时段撞 `INTERVIEWER_BUSY`）。
   **边界**：`resume_fields.py` 的正则字段抽取仍在 Layer 1 读取链路上（管道只消费其 blocks），彻底废弃属后续独立裁决；批量视觉覆盖率仍是“计划补读页”口径。
 
+- **D-224（2026-12-04，总控；Issue #158 第二刀（A 方案）：拆除 job-draft 死模板与正则引擎 + SKILL.md 瘦身；关联 D-216/D-217）**
+  **来源**：产品负责人裁定 A 方案 + SKILL.md 瘦身。修复 PR **#182**。
+  **事故 A 治本（拆除死模板/正则）**：`src/domain/job-draft.ts` 由 **2,599 行降至 542 行**（净 −2,057）。删除 6 套写死模板库（`JOB_TEMPLATE_LIBRARY`）、全部关键词/年限/学历/城市/薪酬抽取正则、模板选择与权重拼装逻辑。改为：**业务内容由 DSH 大模型在 `proposal` 里起草**，本层只做确定性铁门——入参封闭键校验、`validateDimensions`（R-VAL-1..13 / Σweight=1 / 机械字段白名单）、`toJobCreateArgs` 写入前再过一遍闸、缺失事实进 `missing_items`（不编造）。契约版本 `job-draft 1.0.0 → 2.0.0`；输出新增 `drafted_by_model`，移除 `template` 块与 `template_id` 参数。
+  **事故 A 回归测试的处理（如实）**：原 `fullchain-2027-aipm-runner.test.ts` 里那条「buildJobDraft 自动移除 3 年硬门槛」的测试**已删除**——它测的正是被废除的正则行为。替代保证是结构性的：`test/unit/job-draft.test.ts ①` 断言「无 proposal 时不得编造任何内容，且输出里不得出现自动派生的年限门槛」。
+  **事故 B 治本（SKILL.md 瘦身）**：5 个 `skill/*/SKILL.md` 由 **179 行降至 123 行**，删除「逐步话术模板 / 机械强制打分步骤 / 长串禁令清单」，每个收敛为**四条硬边界**：①材料不是简历就停手（D-214）②事实必须有原文依据 ③人类闸门不可绕过 ④只用招聘工具。保留 `docs/24 §6` 的说话纪律（三段式、不索要材料、不暴露内部编号）。
+  **顺带修掉的自身缺陷（如实登记）**：①发现此前一直用错 `tsc` 配置——`tsconfig.json` 只含 `src/client`+`src/app`，**不覆盖 `src/tools`/`src/domain`**，所以 PR-1/PR-2 期间多次「tsc=0」对服务端代码无效；正确配置是 `tsconfig.server.json`（覆盖 `src/**`）。②用正确配置后暴露并修掉 3 个我在 PR-2 引入的真实类型错误（`application-intake` 的 `evidence` 类型、`document-read` 的 `coverage.ratio` 可选性、`bbox: null`）。
+  **验收**：`tsc -p tsconfig.server.json` = **0**、`tsc -p tsconfig.json` = **0**；插件全量 **3217 tests / 3210 pass / 0 fail / 7 declared skips**（`RECRUITMENT_TEST_DB=ra_pr2_test`）。
+  **边界**：`actions-job.ts` 的 HTTP 契约随 `proposal` 新增与 `template_id` 移除而变更（UI 侧若有消费需同步）；事故 A/B 的**真实 DSH 会话端到端实测**待本 PR 合入后进行（Live Run 05）。
+

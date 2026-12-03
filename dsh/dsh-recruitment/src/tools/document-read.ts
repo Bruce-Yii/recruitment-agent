@@ -169,7 +169,7 @@ interface DocumentReadValue {
   /** Issue #165 PR-1：三层管道终态（仅在真实模型配置时由 product path 提供）。 */
   readonly terminal_state?: PipelineTerminalState
   readonly candidate?: Record<string, unknown> | null
-  readonly coverage?: { readonly planned: number; readonly actual: number; readonly ratio: number }
+  readonly coverage?: { readonly planned: number; readonly actual: number; readonly ratio?: number }
   readonly recovery: {
     readonly plan_id: string
     readonly blocking: boolean

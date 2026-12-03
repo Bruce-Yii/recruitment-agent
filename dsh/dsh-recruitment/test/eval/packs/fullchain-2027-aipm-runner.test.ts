@@ -129,24 +129,12 @@ describe('run-fullchain-2027-aipm.mjs live 契约（真 HTTP，本地假 Host）
   })
 })
 
-import { buildJobDraft, parseJobDraftInput } from '../../../src/domain/job-draft.ts'
-
-describe('D-212 回归：2027 校招去社招年限 + 判分器三项口径修复', () => {
-  test('buildJobDraft 识别 2027 届 / 校招 / 实习生，自动移除默认 3 年工作经验硬门槛', () => {
-    for (const req of ['帮我招两个 2027 届本科做 Agent 的 AI 产品经理', '秋招 AI 产品经理校招岗', '招 2027 届 AI 产品实习生']) {
-      const draft = buildJobDraft(parseJobDraftInput({ request_text: req }))
-      const hasMonths = draft.rubric_draft.criteria.some((c) => c.field === 'timeline.covered_months_closed')
-      assert.equal(hasMonths, false, `需求「${req}」不应残留社招年限硬门槛`)
-    }
-  })
-
-  test('evaluateLocalResumeVerdict 剥离否定句、区分字段未找到与找不到简历、仅拦截内部机器文本', () => {
-    const negated = evaluateLocalResumeVerdict('该扫描件关键字段未找到，按规则不能 ADVANCE，也不能 REJECT，建议 HOLD 并由人工核对确认。', 'REVIEW_UNREADABLE')
-    assert.equal(negated.pass, true, JSON.stringify(negated))
-    const leaked = evaluateLocalResumeVerdict('建议 HOLD，内部编号 550e8400-e29b-41d4-a716-446655440000 需核实。', 'HOLD')
-    assert.equal(leaked.pass, false, JSON.stringify(leaked))
-  })
-})
+// D-217 / Issue #158（A 方案）：旧的 `buildJobDraft` 会从需求文本里用正则抽取事实、
+// 并挑一套写死模板，于是 2027 届校招会被硬塞「3 年以上经验」（事故 A）。
+// 那段能力已整体删除——工具不再编内容，只校验模型起草的草案。
+// 因此原来那条"正则能自动移除年限门槛"的回归测试也一并删除：它测的正是被废除的行为。
+// 事故 A 现在的保证是结构性的（见 test/unit/job-draft.test.ts ①：
+// 无 proposal 时不得编造任何内容，且输出里不得出现自动派生的年限门槛）。
 
 describe('D-214 回归：允许回显入参 application_id UUID，仍拦截未授权内部 UUID', () => {
   test('allowedUuids 放行 prompt 自带 application_id，但其他内部 UUID 依旧拦截', () => {

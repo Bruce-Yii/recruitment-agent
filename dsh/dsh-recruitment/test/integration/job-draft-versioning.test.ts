@@ -53,13 +53,37 @@ function jobCode(prefix: string): string {
   return `${prefix}-${uniqueSuffix()}`.slice(0, 41)
 }
 
-/** 一份带部门上下文的输入（部门由"企业上下文"给出，不是草案编造）。 */
+/**
+ * 一份带部门上下文的输入 + 模型起草的 proposal。
+ *
+ * A 方案（Issue #158）：草案内容由模型起草（这里是测试里手写的等价草案），
+ * 工具只做 R-VAL 铁门校验与组装。部门仍由"企业上下文"给出，不是草案编造。
+ */
 function draftInput() {
   return {
     request_text: SAMPLE_REQUEST,
     department_context: {
       department_id: DEMO_DEPARTMENT,
       department_name: '研发部（演示）',
+    },
+    proposal: {
+      title: '后端工程师（支付系统）',
+      responsibilities: [
+        '负责支付系统核心链路的设计、开发与上线',
+        '保障支付服务的稳定性与资损防控',
+      ],
+      success_profile: ['能独立负责支付域的关键模块'],
+      must_have: ['有后端服务开发经验'],
+      nice_to_have: ['有大厂支付经验'],
+      rounds: [{ name: '一面（技术）', focus: ['支付链路设计'] }],
+      criteria: [
+        { key: 'payment_domain', label: '有支付系统开发经验', kind: 'MUST_HAVE', weight: 0.6,
+          question: '候选人是否做过支付系统？' },
+        { key: 'backend_depth', label: '后端技术深度', kind: 'MUST_HAVE', weight: 0.4,
+          question: '候选人的后端技术深度如何？' },
+      ],
+      level: 'P6',
+      location: '上海',
     },
   }
 }

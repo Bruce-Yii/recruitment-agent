@@ -2526,12 +2526,13 @@ function toIntakeReadError(error: unknown): never {
  */
 function pipelineToConverterOutput(result: import('./parse-pipeline.ts').PipelineResult): ConverterOutput {
   const candidate = result.candidate ?? {}
+  type FieldEvidence = { readonly page?: number, readonly bbox?: readonly number[], readonly block?: number, readonly text?: string }
   const fieldEntry = (field: { value: string, quote: string, page: number } | null | undefined):
-    { state: string, value: string | null, provenance: string, reason: string, evidence: unknown[] } => {
+    { state: string, value: string | null, provenance: string, reason: string, evidence: readonly FieldEvidence[] } => {
     if (!field) return { state: 'absent', value: null, provenance: 'native_text', reason: 'not_in_resume', evidence: [] }
     return {
       state: 'present', value: field.value, provenance: 'native_text', reason: 'read_by_minimal_pipeline',
-      evidence: [{ page: field.page, bbox: null, text: field.quote }],
+      evidence: [{ page: field.page, text: field.quote }],
     }
   }
   const listValue = (entries: readonly { summary?: string }[] | undefined): string | null => {
