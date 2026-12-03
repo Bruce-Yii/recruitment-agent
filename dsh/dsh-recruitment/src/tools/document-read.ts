@@ -23,7 +23,7 @@
 //   4. 输出里 `recovery.execution` 是执行器自己的记录（跑了几步、每步 succeeded/failed/blocked、
 //      执行前后 blocking/HARD 快照）；`recovery` 本身是**执行后**剩下的计划。本工具不写库。
 //
-// 与 `recruitment_resume_read` 的分工：那个只读 PDF 的纯文本；这个走统一 Reader（按内容嗅探，
+// 与已删除的 resume_read 的分工：本工具走统一 Reader（按内容嗅探，
 // 不按扩展名），并且带质量判定与恢复计划。新链路一律用这个。
 
 import { readDocumentDetailed, isDocumentReadError } from '../document/readers/index.ts'
@@ -39,8 +39,9 @@ import type { ParamMap } from './args.ts'
 import type { ReadonlyToolDefinition, TextBlock } from './definition.ts'
 import { RecruitmentToolError } from './errors.ts'
 import { isVisionConfigured, recoverWithVision } from './vision-recovery.ts'
-import { isParsePipelineConfigured, runParsePipeline } from './parse-pipeline.ts'
+import { runParsePipeline } from './parse-pipeline.ts'
 import type { PipelineResult, PipelineTerminalState } from './parse-pipeline.ts'
+import type { ModelRoute } from './model-route.ts'
 import type { ResolvedConverterConfig } from './converter.ts'
 // O1：render 的**人读正文**只放业务标识/短号，内部编号与完整 64hex 一律不给 HR 念。
 import { shortHash, shortRef } from './render-ref.ts'
@@ -468,8 +469,8 @@ interface RecoveryRun {
  *     执行器会核对 `asset_sha256` —— 读到别的材料一律不采纳。
  *     `switch_reader` 在本工具内**没有候选实现**（U1 按内容嗅探为每种媒体只注册一个 reader），
  *     能力如实抛错：执行器记 failed 并把该步留在 remaining，不假装"换过读取器"。
- *   * **不注入 `visionRead`**：D-81 规定视觉补读由 agent 完成（recruitment_page_image →
- *     read_image → recruitment_model_text_merge），插件不建第二个模型客户端。
+ *   * 视觉补读：PR-2 起由三层管道内置（提取器渲染 + VLM 转写 + 机械校验），
+ *     不再需要 agent 手动 page_image → read_image → merge 三步。
  *     所以 `vision_read` 步不可执行，原样留在 `recovery` / `recovery.vision_pages` 里由 agent 接手。
  *   * **不注入 `askHuman`**：D-79/D-95 的人机闸门必须由真人放行，执行器自己连问都不问。
  *   * PDF 首读没有声明页数时**不注入 `factsFor`**：重读结果无法核对页覆盖（执行器铁律 ⑤），
@@ -538,6 +539,7 @@ async function runRecovery(
 async function readViaPipeline(
   filePath: string,
   cfg: ResolvedConverterConfig,
+  modelRoute: ModelRoute,
   signal?: AbortSignal,
 ): Promise<DocumentReadValue> {
   // P0（PR-1.5）：三层管道入口必须先过与原生读取同一条沙箱判定，
@@ -548,7 +550,7 @@ async function readViaPipeline(
     // 与原生读取同一条错误映射：DocumentReadError -> 稳定工具错误码（FORBIDDEN / NOT_FOUND / INVALID_ARGS）。
     rethrowAsToolError(error)
   }
-  const result: PipelineResult = await runParsePipeline(cfg, filePath, signal)
+  const result: PipelineResult = await runParsePipeline(cfg, filePath, modelRoute, signal)
   const text = result.pages.map((page) => page.text).join('\n')
   const blocks = result.pages.map((page, index) => ({
     block_id: `p${page.page}-1`,
@@ -735,6 +737,14 @@ export function unconfiguredDocumentReadTool(issues: readonly string[]): Readonl
  */
 export interface DocumentReadDeps {
   readonly read?: typeof readDocumentDetailed
+  /**
+   * PR-2：模型路由的**惰性**解析函数（`apply()` 注入，内部调用 `resolveModelRoute(ctx)`）。
+   *
+   * 为什么是函数而不是值：`apply()` 是同步装配，模型路由要读异步的 settings/credentials；
+   * 而且运行期可能换模型，每次 execute 重新解析才拿得到最新路由。
+   * 返回 null = 未配模型 → 回退既有读取器路径（离线环境不假装能读）。
+   */
+  readonly resolveModelRoute?: () => Promise<ModelRoute | null>
 }
 
 /** UUID 文本形状：仅用于 render 里"业务字段被塞进内部编号"的降级判断，不做入参校验。 */
@@ -776,9 +786,9 @@ export function createDocumentReadTool(
       + 'file (recovery.execution says what ran and whether the returned content was replaced); it never '
       + 'executes human_review steps (a real person must decide at the human gate) and never calls a model. '
       + 'recovery.next says what comes next (structure | repair | human). vision_read steps stay in '
-      + 'recovery.steps and their 1-based pages in recovery.vision_pages: render them with '
-      + 'recruitment_page_image, read the image with your own image tool, then call '
-      + 'recruitment_model_text_merge. Unreadable input throws instead of returning a fake complete document. '
+      + 'recovery.steps and their 1-based pages in recovery.vision_pages; when a model route is '
+      + 'configured the 3-layer pipeline renders and transcribes those pages itself. '
+      + 'Unreadable input throws instead of returning a fake complete document. '
       + 'Read-only: it never writes the database.',
     parameters: toParameterSchema(PARAMS),
     output: {
@@ -839,8 +849,8 @@ export function createDocumentReadTool(
         }
         if (v.recovery.vision_pages.length > 0) {
           lines.push(
-            'vision pages are for YOU to read: recruitment_page_image -> read_image -> '
-            + 'recruitment_model_text_merge (D-81: the plugin never calls a model).',
+            'unread pages are transcribed by the 3-layer pipeline when a model route is available; '
+            + 'without one this tool falls back to the plain reader.',
           )
         }
         return [{ type: 'text', text: lines.join('\n') }]
@@ -852,8 +862,11 @@ export function createDocumentReadTool(
     async execute(rawArgs: unknown, exec: unknown): Promise<unknown> {
       const args = parseArgs(PARAMS, rawArgs)
       const signal = (exec as { signal?: AbortSignal } | undefined)?.signal
-      if (isParsePipelineConfigured()) {
-        return await readViaPipeline(args.path as string, cfg, signal)
+      // PR-2：模型路由由 apply() 在装配时解析后注入；有路由才走三层管道，
+      // 否则回退既有读取器路径（未配模型/离线环境不假装能读）。
+      const modelRoute = deps.resolveModelRoute === undefined ? null : await deps.resolveModelRoute()
+      if (modelRoute !== null) {
+        return await readViaPipeline(args.path as string, cfg, modelRoute, signal)
       }
       return await readOne(args.path as string, cfg, read, signal)
     },

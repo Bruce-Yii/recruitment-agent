@@ -54,7 +54,8 @@ import { parseContractArgs, toParameterSchema, type ParamMap } from './args.ts'
 import type { ReadonlyToolDefinition, TextBlock } from './definition.ts'
 import { RecruitmentToolError } from './errors.ts'
 import { isVisionConfigured, recoverWithVision } from './vision-recovery.ts'
-import { isParsePipelineConfigured, runParsePipeline } from './parse-pipeline.ts'
+import { runParsePipeline } from './parse-pipeline.ts'
+import type { ModelRoute } from './model-route.ts'
 // 事件名只从 `src/runtime/event-types.ts` 取（唯一权威注册表）：发射方与路由方
 // 引同一份常量，`test/runtime/event-types.test.ts` 扫描本文件的发射点做机检。
 import { EVENT_TYPES } from '../runtime/event-types.ts'
@@ -2615,7 +2616,7 @@ async function persistPendingReview(
 
 export function createApplicationIntakeTool(
   cfg: IntakeToolConfig,
-  deps: ToolActorDeps = {},
+  deps: ToolActorDeps & { readonly resolveModelRoute?: () => Promise<ModelRoute | null> } = {},
 ): ReadonlyToolDefinition {
   return {
     name: TOOL_NAME,
@@ -2746,8 +2747,12 @@ export function createApplicationIntakeTool(
       }
       const execSignal = (exec as { signal?: AbortSignal } | undefined)?.signal
       let output: ConverterOutput
-      if (isParsePipelineConfigured()) {
-        const pipeline = await runParsePipeline(cfg.converter, source.real_path, execSignal)
+      // PR-2：与 document_read 共用同一份模型路由（apply() 装配时解析注入）。
+      const modelRoute: ModelRoute | null = deps.resolveModelRoute === undefined
+        ? null
+        : await deps.resolveModelRoute()
+      if (modelRoute !== null) {
+        const pipeline = await runParsePipeline(cfg.converter, source.real_path, modelRoute, execSignal)
         if (pipeline.terminal_state === 'NON_RESUME' || pipeline.terminal_state === 'UNREADABLE') {
           throw contractError(pipeline.terminal_state, {
             reason_code: pipeline.terminal_state,

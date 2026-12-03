@@ -2670,7 +2670,7 @@ const MATERIAL_READ_OUTPUT_SCHEMA: Record<string, unknown> = {
   additionalProperties: false,
 }
 
-/** 材料字段名（`resume-read.ts:41` 的同一集合；该常量未导出，改动要同步）。 */
+/** 材料字段名（与 document-read 的字段集合一致；改动要同步）。 */
 const MATERIAL_FIELD_NAMES = ['name', 'phone', 'email', 'work_experience', 'education'] as const
 /** 材料字段名 → 是否属于联系方式（默认脱敏；quote 默认不给）。 */
 const CONTACT_FIELDS = new Set<string>(['phone', 'email'])

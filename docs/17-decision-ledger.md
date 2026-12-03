@@ -2464,3 +2464,14 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **验收（真实网关 + 真实 PG `ra_pr15`）**：7 类矩阵 11 cases 全过（READY 4 / PENDING_REVIEW 3 / NON_RESUME 2 / UNREADABLE 2，vision 2/2=100%）；6 份真文件 REAL_13 READY 原生入库（`e24a4282…`，name/phone/email 全 native_text，work/education present）、REAL_17/18/odoo11 PENDING_REVIEW 落 review_queue、REAL_19/20 NON_RESUME 零写入（candidates=2/applications=2）；77 份 **READY 43 / NON_RESUME 28 / PENDING_REVIEW 6 / UNREADABLE 0**，vision 2/2=100%；插件 197 passed、converter 152 passed/28 declared skips、`tsc=0`。
   **边界**：77 份批量视觉覆盖 2/2 是「计划补读页」口径（大文档插图页按策略不补读，不计入 planned）；网关曾出现瞬时 `WinError 10061`，`talent_pool-30` 重跑后 READY，原始失败记录保留在证据包。
 
+- **D-223（2026-12-04，总控；Issue #165 PR-2：统一模型配置 + 删除 3 个冗余解析工具；关联 D-221/D-222）**
+  **来源**：产品负责人 PR-2 裁决更新。修复 PR **#180**。
+  **统一模型配置（废除“第二套视觉配置”）**：新增 `src/tools/model-route.ts::resolveModelRoute()`，默认直接复用 DSH 已配好的 Agent 默认模型（`agentDefaultModel.currentSelection()` → provider/model），再通过 DSH `settings`（provider 的 `baseURL` / `apiKeyEnv`）与 `credentials`（`resolve()`，支持 `.credentials.yaml`）解析端点与密钥；`RECRUITMENT_VISION_*` **降级为可选覆盖**，不配也能跑。`apply()` 注入**惰性**解析函数（每次 execute 重读，换模型/凭据无需重启），`runParsePipeline()` 把解析结果透传给 Python 子进程环境。
+  **默认启动实测（不设任何 `RECRUITMENT_VISION_*`）**：`reader_id=minimal-pipeline`；REAL_13 READY 并原生入库（`67466d17…`，name=诸葛童琳 / phone=18119956360 / email=zgtl113@outlook.com，work/education present）；REAL_17 PENDING_REVIEW 落 `review_queue`（converter_version=`minimal-pipeline/1.0.0`）。证据 `work/parser-cut1/pr2/db-readback.txt`。
+  **删除 3 个冗余碎片工具（-930 行）**：`src/tools/resume-read.ts`（477）、`src/tools/page-image.ts`（201）、`src/tools/vision-fallback.ts`（252），含 `index.ts` 注册与 `unconfiguredResumeReadTool` 替身；工具面 **38 → 35**。
+  **4 处引用统一替换为 `recruitment_document_read`**：`agent-turn.ts::CHAT_READ_TOOLS`（19→17）、`recruitment-task-executor.ts::RECRUITMENT_TOOLS`、`task-context.ts` 的 `tool_hints` 与任务书提示、`document/recovery/plan.ts`+`types.ts` 的 `VisionRender` 契约（`tool=recruitment_document_read`、`consumer=pipeline_vlm`）。同步清理 `budget/config.ts` 默认分类映射、eval cases/graders、以及全部残留注释/描述文本（模型不再被提示去调已删工具）。
+  **保留**：`converter/src/resume_fields.py`（Layer 1 经 `cli.read_any` → `pdf_reader`/`rtf_reader` 强依赖）与 `document/recovery/execute.ts`（`readOne` 兜底路径），仅作离线单测兜底，不做 C。
+  **验收**：`tsc --noEmit`=0；插件全量 **3221 tests / 3214 pass / 0 fail / 7 declared skips**（`RECRUITMENT_TEST_DB=ra_pr2_test`，迁移 0001–0026 完整）；converter **154 passed / 28 declared skips**；默认启动实测如上。
+  **过程中修掉的自身缺陷（如实登记）**：删 `unconfiguredResumeReadTool` 时边界算错，连带删掉 `notConfiguredTool` 与工具列表残留 `pageImage`/`modelTextMerge`（`tsc` 未捕获，运行期 `ReferenceError`）——已从 `main` 原样恢复并二次验证工具数 35；`resolveRoute` 曾声明在 `apply()` 使用点之后（TDZ `ReferenceError`）——已前移。
+  **边界**：`resume_fields.py` 的正则字段抽取仍在 Layer 1 读取链路上（管道只消费其 blocks），彻底废弃属后续独立裁决；批量视觉覆盖率仍是“计划补读页”口径。
+

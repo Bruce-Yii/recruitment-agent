@@ -1,7 +1,7 @@
 // U2 恢复计划的独立测试：分派条件、视觉补读页清单与渲染参数、模型不支持图像时的 BLOCKED。
 //
 // 边界：这些测试证明「计划正确」，不证明「模型真的读到了」。真正的视觉补读由 U3
-// 在 DSH Agent 里经 recruitment_page_image + read_image 触发（D-81）。
+// 由三层管道在 recruitment_document_read 内部执行（PR-2 起）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -80,16 +80,16 @@ test('扫描件（pdf_no_text，3 页）：生成 3 页视觉补读计划 + 渲�
   assert.deepEqual(step?.vision.map((request) => request.page), [1, 2, 3])
   const request = step?.vision[0]
   assert.equal(request?.kind, 'pdf_page')
-  assert.equal(request?.render?.tool, 'recruitment_page_image')
+  assert.equal(request?.render?.tool, 'recruitment_document_read')
   assert.equal(request?.render?.dpi, 200)
   assert.equal(request?.render?.format, 'png')
   assert.equal(request?.render?.page_1_based, true)
-  assert.equal(request?.render?.consumer, 'read_image')
+  assert.equal(request?.render?.consumer, 'pipeline_vlm')
   assert.deepEqual(request?.render?.args, { page: 1 })
   assert.equal(request?.read_with, 'read_image')
   assert.equal(request?.model_needed, true)
   assert.deepEqual(recovery.summary.vision_pages, [1, 2, 3])
-  assert.ok(recovery.notes.some((note) => note.includes('D-81')))
+  assert.ok(recovery.notes.some((note) => note.includes('三层管道')))
   assert.ok(recovery.notes.some((note) => note.includes('不调用模型')))
   // 计划里不放绝对路径（R7）：只给页号，path 由调用方提供
   assert.equal(JSON.stringify(recovery).includes('C:\\\\'), false)

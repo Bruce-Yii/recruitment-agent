@@ -26,7 +26,7 @@ import { taskRequestId, type DshSessionBoundary, type SessionMessage } from '../
 
 /** 招聘 worker Session 允许使用的工具：只读领域工具 + 报告/备注，没有任何 coding/Shell 工具。 */
 export const RECRUITMENT_TOOLS = [
-  'recruitment_resume_read',
+  'recruitment_document_read',
   'recruitment_candidate_get',
   'recruitment_job_get',
   'recruitment_interview_get',

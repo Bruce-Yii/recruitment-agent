@@ -160,8 +160,8 @@ function snapshotOf(input: {
     dsh_step: 3,
     limits: { max_tokens: input.maxTokens, max_steps: input.maxSteps },
     usage_source: 'session_projection.tokenUsage',
-    last_tool: 'recruitment_resume_read',
-    tools_used: { recruitment_resume_read: input.steps },
+    last_tool: 'recruitment_document_read',
+    tools_used: { recruitment_document_read: input.steps },
   })
 }
 
@@ -195,7 +195,7 @@ test('verdict：快照字段原样透传（session_id / 分类来源 / usage 来
   assert.equal(snapshot.task_class_source, 'configured')
   assert.equal(snapshot.usage_source, 'session_projection.tokenUsage')
   assert.equal(snapshot.dsh_step, 3)
-  assert.equal(snapshot.last_tool, 'recruitment_resume_read')
-  assert.deepEqual(snapshot.tools_used, { recruitment_resume_read: 1 })
+  assert.equal(snapshot.last_tool, 'recruitment_document_read')
+  assert.deepEqual(snapshot.tools_used, { recruitment_document_read: 1 })
   assert.deepEqual(snapshot.limits, { max_tokens: 100, max_steps: 5 })
 })

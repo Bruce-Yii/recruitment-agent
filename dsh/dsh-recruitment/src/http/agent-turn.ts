@@ -56,7 +56,6 @@ const CHAT_READ_TOOLS: readonly string[] = [
   'recruitment_application_get',
   'recruitment_interview_get',
   'recruitment_job_get',
-  'recruitment_resume_read',
   'recruitment_material_read',
   'recruitment_transcript_read',
   'recruitment_trace_get',
@@ -67,7 +66,6 @@ const CHAT_READ_TOOLS: readonly string[] = [
   'recruitment_interview_record_verify',
   'recruitment_scorecard_form',
   'recruitment_document_read',
-  'recruitment_page_image',
   'recruitment_evaluation_summarize',
   'recruitment_screening_evaluate',
   // 对话×画布统一交互（design/v4/chat-canvas-interaction-spec.md §3）：UI 派发 + 查空闲时段 + 工作台总览。

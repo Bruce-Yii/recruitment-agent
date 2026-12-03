@@ -424,15 +424,8 @@ const TOOL_FACTORIES: Readonly<Record<string, readonly FactoryEntry[]>> = {
     { factory: 'createJobRubricApproveTool', args: [FAKE_DATABASE, FAKE_DEPS] },
     { factory: 'unconfiguredJobRubricApproveTool', args: [FAKE_ISSUES] },
   ],
-  'page-image.ts': [
-    { factory: 'createPageImageTool', args: [FAKE_CONVERTER] },
-    { factory: 'unconfiguredPageImageTool', args: [FAKE_ISSUES] },
-  ],
   'record-human-decision.ts': [
     { factory: 'createRecordHumanDecisionTool', args: [{ database: FAKE_DATABASE, ...(FAKE_DEPS as object) }] },
-  ],
-  'resume-read.ts': [
-    { factory: 'createResumeReadTool', args: [FAKE_CONVERTER] },
   ],
   'scorecard-submit.ts': [
     { factory: 'createScorecardSubmitTool', args: [{ database: FAKE_DATABASE, ...(FAKE_DEPS as object) }] },
@@ -464,10 +457,6 @@ const TOOL_FACTORIES: Readonly<Record<string, readonly FactoryEntry[]>> = {
     { factory: 'createTranscriptReadTool', args: [FAKE_DATABASE] },
     { factory: 'unconfiguredTranscriptReadTool', args: [FAKE_ISSUES] },
   ],
-  'vision-fallback.ts': [
-    { factory: 'createModelTextMergeTool', args: [FAKE_CONVERTER] },
-    { factory: 'unconfiguredModelTextMergeTool', args: [FAKE_ISSUES] },
-  ],
   // 2026-11-21（对话×画布 + 工作台总览）：新增只读工具的 render 也必须被本检查执行。
   'ui-dispatch.ts': [
     { factory: 'createUiDispatchTool' },
@@ -496,6 +485,7 @@ const NON_TOOL_MODULES: Readonly<Record<string, string>> = {
   'fallback-bridge.ts': '模型兜底桥 helper，无工具定义',
   'vision-recovery.ts': '视觉兜底执行 helper（桥调用 + 契约映射），无工具定义',
   'parse-pipeline.ts': '三层管道调用 helper（Python pipeline 子进程 + 类型），无工具定义',
+  'model-route.ts': '模型路由解析 helper（Agent 默认模型 + settings/credentials），无工具定义',
   'config-shared.ts': '配置读视图的公共 render helper（由 config-* 工具调用），无工具定义',
   'render-ref.ts': 'render 短号 / 机器参数区 helper（本机检的白名单口径），无工具定义',
   'scorecard-progress.ts': '必交面评进度的纯函数派生实现（被 interview-get / application-get 复用），无工具定义',

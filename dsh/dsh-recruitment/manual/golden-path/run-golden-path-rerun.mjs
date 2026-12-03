@@ -73,6 +73,34 @@ const STAGE_CONFIRMATION = '我确认：林承宇这一轮面试通过，进入�
  *  实测 2026-12-02 10:00+08 已被**旧报告 run A** 的面试（面试官 103/104）占用 → CONFLICT_SLOT。
  *  2026-12-09 10:00+08 在本次复跑时对 103/104 均空闲；过期后需改到未来。 */
 const SCHEDULED_START_AT = '2026-12-09T10:00:00+08:00'
+
+/**
+ * 负例 HOP 的排期时间：**相对当前时间**，避免固定日期过期后误报 START_IN_PAST。
+ *
+ * 为什么 +14 天而不是 +7：FIRST_RUN 已用 +7 天写入了 round 1 面试（面试官 103/104）；
+ * RERUN 若复用同一时段，deny 负例会先撞 `CONFLICT_SLOT/INTERVIEWER_BUSY`，测不到闸门本身。
+ * 两个脚本各用一段互不重叠的未来时段，才既能长期有效、又不会互相占位。
+ */
+const FUTURE_START_AT = (() => {
+  const at = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
+  const pad = (n) => String(n).padStart(2, '0')
+  const off = -at.getTimezoneOffset()
+  const sign = off >= 0 ? '+' : '-'
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}:00${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`
+})()
+
+/**
+ * deny 负例专用时段：必须与 allow-once 正例**错开**。
+ * 正例会在 +14 天写入 round 1 并占住面试官 103/104；负例若复用同一时段，
+ * 重放时会先撞 `CONFLICT_SLOT/INTERVIEWER_BUSY`，测不到 approval 闸门本身。
+ */
+const DENIED_START_AT = (() => {
+  const at = new Date(Date.now() + 44 * 24 * 60 * 60 * 1000)
+  const pad = (n) => String(n).padStart(2, '0')
+  const off = -at.getTimezoneOffset()
+  const sign = off >= 0 ? '+' : '-'
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}:00${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`
+})()
 // 幂等键在 S6 之后按 application_id 生成（见下方 scheduleKey / scorecardKey）：
 // 同一条申请重跑 → 同一个键 → replay；不同申请互不串键（否则会 IDEMPOTENCY_KEY_REUSED）。
 /** 合成候选人的强标识（与 fixtures/build_synthetic_resume.py 生成 PDF 里的值一致）。
@@ -1062,7 +1090,7 @@ const scheduleDeniedArgs = {
   application_id: applicationId,
   round_no: 2,
   slot_code: 'DEFAULT',
-  scheduled_start_at: '2026-12-03T10:00:00+08:00',
+  scheduled_start_at: DENIED_START_AT,
   duration_minutes: 60,
   timezone: 'Asia/Shanghai',
   delivery_mode: 'VIDEO',
@@ -1080,7 +1108,7 @@ const scheduleArgs = {
   application_id: applicationId,
   round_no: 1,
   slot_code: 'DEFAULT',
-  scheduled_start_at: SCHEDULED_START_AT,
+  scheduled_start_at: FUTURE_START_AT,
   duration_minutes: 60,
   timezone: 'Asia/Shanghai',
   delivery_mode: 'VIDEO',

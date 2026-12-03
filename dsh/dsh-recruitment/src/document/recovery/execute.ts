@@ -4,7 +4,7 @@
 // 本文件是它唯一的执行者。边界仍然留在 DSH 里：本层不直接调模型、不渲染页面、
 // 不读磁盘、不写库，所有真实动作都通过调用方注入的 `RecoveryCapabilities` 完成。
 // 生产侧由 U3 把能力接到既有路径（retry/switch_reader → 重新读取；vision_read →
-// recruitment_page_image + read_image，见 D-81：不新建模型客户端）。
+// recruitment_document_read 的三层管道，见 D-81/D-221：不新建模型客户端）。
 //
 // 执行铁律（保守、不许猜）：
 //

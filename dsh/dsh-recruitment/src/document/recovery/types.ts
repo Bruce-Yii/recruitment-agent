@@ -1,7 +1,7 @@
 // 恢复计划类型（docs/19 §3 U2 行）。
 //
 // 计划的边界：本层只**生成计划**，不发起任何模型调用、不渲染页、不写库。
-// 视觉补读的执行路径是既有的 `recruitment_page_image` + DSH `read_image`
+// 视觉补读的执行路径是 `recruitment_document_read` 的三层管道
 // （D-81：不为兜底新建模型客户端/独立 Agent Loop），由 U3 在真实 DSH Agent 里触发。
 
 import type { Assessment, EvidenceLocator, ReaderFacts, SuggestedAction } from '../quality/types.ts'
@@ -9,17 +9,23 @@ import type { Assessment, EvidenceLocator, ReaderFacts, SuggestedAction } from '
 /** 责任角色（封闭集）。计划项必须指定一个，不允许「待定」。 */
 export type ResponsibilityRole = 'reader_service' | 'agent' | 'recruiter' | 'engineering'
 
-/** 视觉补读的渲染参数：镜像 recruitment_page_image 的真实约束，不另造一套。 */
+/**
+ * 视觉补读的执行方。
+ *
+ * PR-2：视觉补读已内置在三层管道里（`recruitment_document_read` → Python
+ * `src.pipeline` 自动渲染 + VLM + 机械校验），不再有独立的渲染工具。
+ * 计划里只声明「由 document_read 承担」，不描述渲染参数（那是实现细节）。
+ */
 export interface VisionRender {
-  readonly tool: 'recruitment_page_image'
+  readonly tool: 'recruitment_document_read'
   /** 渲染参数；path 由调用方给（计划里不放绝对路径）。 */
   readonly args: { readonly page: number }
   readonly dpi: 200
-  readonly dpi_source: 'RESUME_FALLBACK_DPI 或内置默认 200（工具不接收逐次 dpi 参数）'
+  readonly dpi_source: '由三层管道按 DPI 默认值渲染（工具不接收逐次 dpi 参数）'
   readonly format: 'png'
   readonly page_1_based: true
-  /** 渲染之后谁真正「读」图：DSH 的 read_image（模型），不是本插件。 */
-  readonly consumer: 'read_image'
+  /** 渲染之后谁真正「读」图：管道内部的 VLM 转写，不是调用方。 */
+  readonly consumer: 'pipeline_vlm'
 }
 
 /** 一页/一帧需要视觉补读的请求。 */

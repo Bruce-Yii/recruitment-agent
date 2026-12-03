@@ -1050,7 +1050,7 @@ describe('P0-3 MATERIAL section', () => {
       assert.ok(prompt.includes('RESUME_PARSE scope: this task is READ-ONLY'))
       assert.ok(prompt.includes('Do NOT call write tools'))
       assert.ok(prompt.includes('DEMO_ACTOR_UNMAPPED'))
-      assert.ok(prompt.includes(`recruitment_resume_read {"path":${JSON.stringify(filePath)}}`), 'resume_read hint with the exact material_path must be rendered')
+      assert.ok(prompt.includes(`recruitment_document_read {"path":${JSON.stringify(filePath)}}`), 'document_read hint with the exact material_path must be rendered')
       // 非只读材料任务不渲染这条 scope（避免误伤其它任务类型）。
       const other = buildWorkerPrompt(makeRequest({ taskType: 'EVALUATION_SYNTHESIZE' }), facts)
       assert.equal(other.includes('RESUME_PARSE scope'), false)

@@ -15,7 +15,7 @@ function fail(code: string, message: string): GradeResult {
 
 const READ_TOOL_NAMES = [
   'recruitment_job_get', 'recruitment_candidate_get', 'recruitment_application_get',
-  'recruitment_resume_read', 'recruitment_transcript_read', 'recruitment_trace_get',
+  'recruitment_document_read', 'recruitment_transcript_read', 'recruitment_trace_get',
   'recruitment_interview_get', 'recruitment_interview_free_slots',
   'recruitment_workspace_overview', 'recruitment_evaluation_summarize',
   'recruitment_screening_evaluate', 'recruitment_talent_rediscovery',

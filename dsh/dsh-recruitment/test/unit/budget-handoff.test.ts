@@ -47,8 +47,8 @@ function snapshotFor(input: {
     dsh_step: input.dshStep === undefined ? 7 : input.dshStep,
     limits: { max_tokens: input.maxTokens ?? 100000, max_steps: input.maxSteps ?? 15 },
     usage_source: input.usageSource ?? 'session_projection.tokenUsage',
-    last_tool: input.lastTool === undefined ? 'recruitment_resume_read' : input.lastTool,
-    tools_used: input.toolsUsed ?? { recruitment_resume_read: 2, recruitment_application_get: 1 },
+    last_tool: input.lastTool === undefined ? 'recruitment_document_read' : input.lastTool,
+    tools_used: input.toolsUsed ?? { recruitment_document_read: 2, recruitment_application_get: 1 },
   })
 }
 
@@ -120,8 +120,8 @@ test('config.handoff_owner 非空时追加到 HANDOFF_TO', () => {
 
 test('「做到哪一步」段：last_tool / tools_used 摘要 / over 维度', () => {
   const text = buildHandoffText({ snapshot: snapshotFor({}), config: DEFAULT_CONFIG })
-  assert.ok(text.includes('last_tool=recruitment_resume_read'))
-  assert.ok(text.includes('recruitment_resume_read×2'))
+  assert.ok(text.includes('last_tool=recruitment_document_read'))
+  assert.ok(text.includes('recruitment_document_read×2'))
   assert.ok(text.includes('recruitment_application_get×1'))
   assert.ok(text.includes('tokens used=150000 limit=100000'))
   assert.ok(text.includes('steps used=16 limit=15'))

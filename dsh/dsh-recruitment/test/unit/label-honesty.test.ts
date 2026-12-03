@@ -34,7 +34,6 @@ import { createJobCreateTool, createJobUpdateTool } from '../../src/tools/job-cr
 import { createJobGetTool } from '../../src/tools/job-get.ts'
 import { createInterviewGetTool } from '../../src/tools/interview-get.ts'
 import { createTranscriptReadTool } from '../../src/tools/transcript-read.ts'
-import { createResumeReadTool, toValue } from '../../src/tools/resume-read.ts'
 import type { ConverterOutput } from '../../src/tools/converter.ts'
 
 /** 本文件不连库：配置只在造工具定义（读 schema）时用到，执行路径不会被调用。 */
@@ -262,10 +261,6 @@ const LIVE_EVIDENCE: Record<string, { readonly marker: RegExp; readonly why: str
   'evaluation-summarize.ts': { marker: /async function computeProvenance/, why: 'TC §1.3 材料链 + 会议判定式' },
   'scorecard-submit.ts': { marker: /async function computeProvenance/, why: 'TC §1.3 材料链 + 会议判定式' },
   'decision-record.ts': { marker: /function provenanceOf/, why: '缺省按 FIXTURE（没有证据不许自称 LIVE）' },
-  'resume-read.ts': {
-    marker: /function readEvidenceOf/,
-    why: 'converter 对实际文件字节算的 SHA-256（唯一真实的本地外部读取）',
-  },
   'application-intake.ts': {
     marker: /provenance: 'FIXTURE',/,
     why: '写侧工具：当前实现恒 FIXTURE（fail-closed；schema 声明 LIVE 属另一处待收口，不在本 lane）',
@@ -434,70 +429,4 @@ test('三个读库工具真的调用 resolveTenantProvenance（不是 import 了
       `${file}: labels.provenance 必须由 resolveTenantProvenance 在本次调用里算出`,
     )
   }
-})
-
-// ---------------------------------------------------------------------------
-//  6. resume_read：LIVE 由"真实文件字节的 digest"决定（唯一合理保留 LIVE 的读工具）
-// ---------------------------------------------------------------------------
-
-/** 一份"converter 真的读到了文件"的输出（sha256 是 64 位 hex、有页数、有解析后端）。 */
-const REAL_READ: ConverterOutput = {
-  meta: {
-    pages: 2,
-    source_sha256: '9754a77f11b4b9733f9a5072340a078b066ad86896ea9568b975de4aa6ff2356',
-    source_name: 'resume.pdf',
-    backend: 'pymupdf/1.28.0',
-    order_verified: true,
-  },
-  completeness: 'complete',
-  blocks: [],
-  fields: {},
-}
-
-test('resume_read：converter 给了文件字节 digest ⇒ LIVE，且依据码点名是哪个证据', () => {
-  const value = toValue(REAL_READ, 10)
-  assert.equal(value.provenance, 'LIVE')
-  assert.equal(value.provenance_basis, 'FILE_BYTES_SHA256_VERIFIED')
-  // 证据本身必须真的在出口里（可复核），不是只有一句"我 LIVE"。
-  assert.match(value.source.sha256, /^[0-9a-f]{64}$/, 'LIVE 必须带可复核的 64 位 hex digest')
-  assert.equal(value.source.pages, 2)
-  assert.equal(value.source.backend, 'pymupdf/1.28.0')
-})
-
-test('resume_read：拿不到文件字节 digest ⇒ FIXTURE（fail-closed），并说明为什么不是 LIVE', () => {
-  const cases: readonly [string, ConverterOutput][] = [
-    ['完全没给 meta', { completeness: 'complete', blocks: [], fields: {} }],
-    ['sha256 为空串', { ...REAL_READ, meta: { ...REAL_READ.meta, source_sha256: '' } }],
-    ['sha256 不是 64 位 hex', { ...REAL_READ, meta: { ...REAL_READ.meta, source_sha256: 'deadbeef' } }],
-    ['没有页数', { ...REAL_READ, meta: { ...REAL_READ.meta, pages: 0 } }],
-    ['没有解析后端', { ...REAL_READ, meta: { ...REAL_READ.meta, backend: '' } }],
-  ]
-  for (const [label, output] of cases) {
-    const value = toValue(output, 10)
-    assert.equal(value.provenance, 'FIXTURE', `${label}: 没有证据不许自称 LIVE`)
-    assert.equal(value.provenance_basis, 'NO_READ_EVIDENCE', `${label}: 依据码必须如实`)
-    assert.ok(
-      value.issues.some((issue) => issue.code === 'provenance_evidence_missing'),
-      `${label}: 降级必须留下可读的 issue，而不是静默改标签`,
-    )
-  }
-})
-
-test('resume_read：输出 schema 声明 provenance 两值，且 provenance_basis 必填（LIVE 的证据位不可省）', () => {
-  const tool = createResumeReadTool({
-    python_bin: 'C:\\python.exe',
-    converter_dir: 'C:\\converter',
-    allowed_roots: ['C:\\corpus'],
-    timeout_ms: 1000,
-  })
-  const properties = (tool.output.schema as Record<string, unknown>).properties as Record<string, Record<string, unknown>>
-  assert.deepEqual((properties.provenance?.enum as string[]).sort(), ['FIXTURE', 'LIVE'])
-  assert.deepEqual(properties.provenance_basis?.enum, ['FILE_BYTES_SHA256_VERIFIED', 'NO_READ_EVIDENCE'])
-  assert.ok(((tool.output.schema as Record<string, unknown>).required as string[]).includes('provenance_basis'))
-  // 闭集证据：任何一个 LIVE 出口都必须带可机检的依据码（本测试的 toValue 用例已覆盖取值）。
-  assert.doesNotMatch(
-    readFileSync(join(TOOL_DIR, 'resume-read.ts'), 'utf8'),
-    /provenance:\s*'LIVE'\s*,/,
-    'resume-read.ts: LIVE 不许是常量（必须由 readEvidenceOf 算）',
-  )
 })
