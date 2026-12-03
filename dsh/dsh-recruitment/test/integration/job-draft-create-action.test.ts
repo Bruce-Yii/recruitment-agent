@@ -176,10 +176,27 @@ test('① draft：一句人话 → 200 草案 + 理由 + 缺失项 + confirmatio
   const before = await snapshot()
   const result = await httpCall(DRAFT_PATH, {
     session: SESSION,
-    body: { request_text: '我们要招一名后端工程师，做支付系统，最好有大厂经验' },
+    body: {
+      request_text: '我们要招一名后端工程师，做支付系统，最好有大厂经验',
+      // A 方案（Issue #158）：内容由模型起草，HTTP 层只转交并做铁门校验。
+      proposal: {
+        title: '后端工程师（支付系统）',
+        responsibilities: ['负责支付系统核心链路的设计、开发与上线'],
+        success_profile: ['能独立负责支付域关键模块'],
+        must_have: ['有后端服务开发经验'],
+        nice_to_have: ['有大厂支付经验'],
+        rounds: [{ name: '一面（技术）', focus: ['支付链路设计'] }],
+        criteria: [
+          { key: 'payment_domain', label: '有支付系统开发经验', kind: 'MUST_HAVE', weight: 0.6,
+            question: '候选人是否做过支付系统？' },
+          { key: 'backend_depth', label: '后端技术深度', kind: 'MUST_HAVE', weight: 0.4,
+            question: '候选人的后端技术深度如何？' },
+        ],
+      },
+    },
   })
   assert.equal(result.status, 200, `draft 应 200：${result.text}`)
-  assert.equal(result.body.contract_version, 'job-draft 1.0.0')
+  assert.equal(result.body.contract_version, 'job-draft 2.0.0')
   const draft = result.body.draft as Record<string, unknown>
   const jobDraft = draft.job_draft as Record<string, unknown>
   for (const key of ['recruiting_reason', 'responsibilities', 'success_profile', 'must_have', 'nice_to_have', 'rounds', 'location', 'level', 'salary', 'headcount']) {

@@ -50,6 +50,7 @@ import { isUuid } from '../tools/contract.ts'
 import { EVENT_TYPES } from '../runtime/event-types.ts'
 import {
   JobDraftError,
+  JOB_DRAFT_CONTRACT_VERSION as JOB_DRAFT_CONTRACT_VERSION_DOMAIN,
   buildJobDraft,
   parseJobDraftInput,
   type JobDraft,
@@ -77,7 +78,7 @@ export const JOB_DRAFT_PATH = `${JOB_ACTION_PREFIX}/job/draft`
 /** `job/create` 的 exact path（W2b 契约：人确认后写库）。 */
 export const JOB_CREATE_PATH = `${JOB_ACTION_PREFIX}/job/create`
 /** 草案响应契约版本（`work/d5/joblife/CONTRACT-ACTIONS.md §1`）。 */
-export const JOB_DRAFT_CONTRACT_VERSION = 'job-draft 1.0.0'
+export const JOB_DRAFT_CONTRACT_VERSION = `job-draft ${JOB_DRAFT_CONTRACT_VERSION_DOMAIN}`
 /** 创建响应契约版本（`work/d5/joblife/CONTRACT-ACTIONS.md §2`）。 */
 export const JOB_CREATE_CONTRACT_VERSION = 'job-create 1.0.0'
 /** 本动作的契约版本（响应 `contract_version`）。 */
@@ -126,7 +127,7 @@ const JOB_DRAFT_BODY_KEYS = [
   'department_context',
   'historical_jobs',
   'historical_rubrics',
-  'template_id',
+  'proposal',
 ] as const
 
 /** `job/create` body 的封闭键集（§2）。 */

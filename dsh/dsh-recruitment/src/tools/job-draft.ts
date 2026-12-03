@@ -23,7 +23,6 @@ import {
   CRITERION_OPERATOR_VALUES,
   DRAFT_SOURCE_VALUES,
   JOB_DRAFT_CONTRACT_VERSION,
-  JOB_TEMPLATE_LIBRARY,
   JobDraftError,
   buildJobDraft,
   parseJobDraftInput,
@@ -33,21 +32,27 @@ import {
 export const JOB_DRAFT_TOOL = 'recruitment_job_draft'
 
 const TOOL_DESCRIPTION = [
-  'Generate a job + rubric DRAFT from one plain-language hiring request. Pure read-only:',
-  'no database, no network, no model call, zero writes. The result is NEVER a created job:',
-  'every item carries a reason + source (USER_INPUT / DEPARTMENT_CONTEXT / HISTORY /',
-  'TEMPLATE_LIBRARY / DEFAULT_SUGGESTION / MISSING), missing enterprise facts (department,',
-  'headcount, level, location, salary, budget, priority, hiring reason) are returned in',
-  '`missing_items` as questions instead of being made up, and the `confirmation` block is',
-  'always PENDING_HUMAN_CONFIRMATION. `rubric_draft.criteria` already satisfies',
-  'job-rubric-rules §6 R-VAL-1..13 (Σweight=1, >=1 MUST_HAVE/DISQUALIFIER, mechanical fields',
-  'only from the §6.3 whitelist, everything else judgment questions), so after human review it',
-  'can be fed to recruitment_job_create as-is. Templates: 6 families (backend/frontend/data/',
-  'product/QA/SRE); pass template_id to force one, otherwise it is matched from the request text.',
+  'Validate and assemble a job + rubric DRAFT that YOU (the model) have drafted from the',
+  'hiring request. Pure read-only: no database, no network, no model call, zero writes.',
+  '',
+  'IMPORTANT: this tool no longer invents job content from keywords. There are no built-in',
+  'templates and no regex extraction — that design was removed because it dumbed the model',
+  'down into a dead program (D-217 / Issue #158: a 2027 campus-hire request was force-fitted',
+  'with a "3+ years experience" requirement).',
+  '',
+  'Pass your own draft in `proposal`: title, responsibilities, success_profile, must_have,',
+  'nice_to_have, rounds, criteria (rubric dimensions), plus any enterprise facts you were told',
+  '(department, headcount, level, location, salary, budget, priority, recruitment_reason).',
+  'Everything you leave out is returned in `missing_items` as a question for the human — never',
+  'invented. `rubric_draft.criteria` is validated against job-rubric-rules §6 R-VAL-1..13',
+  '(Σweight=1, >=1 MUST_HAVE/DISQUALIFIER, mechanical fields only from the §6.3 whitelist),',
+  'so after human review it can be fed to recruitment_job_create as-is. The `confirmation`',
+  'block is always PENDING_HUMAN_CONFIRMATION: a human must approve before anything is created.',
+  '',
+  'Call it once with no `proposal` to get the missing-facts checklist, then call again with',
+  'your draft. Read the original request yourself and use your own judgment about seniority,',
+  'education and experience — do not expect the tool to infer them.',
 ].join(' ')
-
-/** 参数里的模板 id 闭集（与模板库同源；模型看得到可选值）。 */
-const TEMPLATE_IDS: readonly string[] = JOB_TEMPLATE_LIBRARY.map((template) => template.template_id)
 
 // ---------------------------------------------------------------------------
 //  parameters（封闭根 schema；嵌套对象也封闭）
@@ -122,19 +127,48 @@ const JOB_DRAFT_PARAMETERS: Record<string, unknown> = {
   properties: {
     request_text: {
       type: 'string',
-      description: 'Required. One plain-language hiring need, trimmed length 1..2000 characters. '
-        + 'Facts the user explicitly states (role, years, education, city, salary, headcount, '
-        + 'priority, reason, business direction) are extracted; nothing else is invented.',
+      description: 'Required. The hiring need in the user\'s own words (trimmed 1..2000 chars). '
+        + 'It is passed through to you as context; the tool does NOT extract facts from it.',
     },
     recruiter_supplement: {
       type: 'string',
-      description: 'Optional recruiter follow-up (same extraction rules as request_text; max 2000 characters).',
+      description: 'Optional recruiter follow-up (max 2000 chars). Also context only, not parsed.',
     },
-    template_id: {
-      type: 'string',
-      enum: TEMPLATE_IDS,
-      description: 'Optional template id. Omit to match a template from the request text '
-        + '(no match -> INVALID_ARGS/TEMPLATE_UNRESOLVED instead of guessing).',
+    proposal: {
+      type: 'object',
+      description: 'The job + rubric draft YOU drafted. Omit on the first call to get the '
+        + 'missing-facts checklist. Everything you leave out comes back in missing_items.',
+      properties: {
+        title: { type: 'string' },
+        responsibilities: stringArray('What this role owns, one line each.'),
+        success_profile: stringArray('What a great hire looks like.'),
+        must_have: stringArray('Non-negotiable requirements.'),
+        nice_to_have: stringArray('Bonus requirements.'),
+        rounds: {
+          type: 'array',
+          items: obj({
+            name: { type: 'string' },
+            focus: stringArray('What this round should explore.'),
+          }, ['name']),
+        },
+        criteria: {
+          type: 'array',
+          items: { type: 'object' },
+          description: 'Rubric dimensions. Each must satisfy job-rubric-rules §6 R-VAL-1..13.',
+        },
+        department_id: { type: 'string' },
+        department_name: { type: 'string' },
+        headcount: { type: 'integer' },
+        level: { type: 'string' },
+        location: { type: 'string' },
+        salary: { type: 'string' },
+        budget: { type: 'string' },
+        priority: { type: 'string' },
+        recruitment_reason: { type: 'string' },
+        domain_context: { type: 'string' },
+      },
+      required: ['title', 'responsibilities', 'criteria'],
+      additionalProperties: false,
     },
     department_context: DEPARTMENT_CONTEXT_PARAMETERS,
     historical_jobs: HISTORICAL_JOBS_PARAMETERS,
@@ -189,13 +223,6 @@ const DEPARTMENT_FACT_SCHEMA = obj({
   reason: { type: 'string' },
 }, ['source', 'reason'])
 
-const TEMPLATE_REF_SCHEMA = obj({
-  template_id: { type: 'string' },
-  family: { type: 'string' },
-  label: { type: 'string' },
-  reason: { type: 'string' },
-  source: { type: 'string', enum: ['TEMPLATE_LIBRARY'] },
-}, ['template_id', 'family', 'label', 'reason', 'source'])
 
 const ROUND_SCHEMA = obj({
   name: { type: 'string' },
@@ -234,7 +261,7 @@ const ROUND_FOCUS_SCHEMA = obj({
 
 const HARD_GATES_SCHEMA = obj({
   must_have_keys: stringArray('MUST_HAVE criterion keys.'),
-  disqualifier_keys: stringArray('DISQUALIFIER criterion keys (empty for all built-in templates).'),
+  disqualifier_keys: stringArray('DISQUALIFIER criterion keys (empty when the draft has nonetes).'),
 }, ['must_have_keys', 'disqualifier_keys'])
 
 const SCORECARD_FIELD_SCHEMA = obj({
@@ -297,7 +324,7 @@ const HISTORY_SCHEMA = obj({
 
 const JOB_BLOCK_SCHEMA = obj({
   title: { type: 'string' },
-  title_source: { type: 'string', enum: ['USER_INPUT', 'TEMPLATE_LIBRARY'] },
+  title_source: { type: 'string', enum: ['USER_INPUT', 'MODEL_DRAFT'] },
   responsibilities: { type: 'array', items: SOURCED_TEXT_ITEM_SCHEMA },
   success_profile: { type: 'array', items: SOURCED_TEXT_ITEM_SCHEMA },
   must_have: { type: 'array', items: SOURCED_TEXT_ITEM_SCHEMA },
@@ -327,7 +354,7 @@ const OUTPUT_SCHEMA: Record<string, unknown> = obj({
   read_only: { type: 'boolean' },
   zero_write: { type: 'boolean' },
   status: { type: 'string', enum: ['OK'] },
-  template: TEMPLATE_REF_SCHEMA,
+  drafted_by_model: { type: 'boolean' },
   job: JOB_BLOCK_SCHEMA,
   rubric_draft: RUBRIC_DRAFT_SCHEMA,
   missing_items: { type: 'array', items: MISSING_ITEM_SCHEMA },
@@ -335,7 +362,7 @@ const OUTPUT_SCHEMA: Record<string, unknown> = obj({
   history: HISTORY_SCHEMA,
   confirmation: CONFIRMATION_SCHEMA,
 }, [
-  'tool', 'contract_version', 'read_only', 'zero_write', 'status', 'template', 'job',
+  'tool', 'contract_version', 'read_only', 'zero_write', 'status', 'drafted_by_model', 'job',
   'rubric_draft', 'missing_items', 'warnings', 'confirmation',
 ])
 
@@ -369,7 +396,6 @@ function asArray(value: unknown): readonly unknown[] {
 function renderJobDraft(_args: unknown, value: unknown): readonly TextBlock[] {
   const root = asRecord(value)
   if (root === undefined) return [{ type: 'text', text: 'recruitment_job_draft: 输出形状异常（不是对象）' }]
-  const template = asRecord(root.template) ?? {}
   const job = asRecord(root.job) ?? {}
   const rubric = asRecord(root.rubric_draft) ?? {}
   const criteria = asArray(rubric.criteria)
@@ -379,7 +405,7 @@ function renderJobDraft(_args: unknown, value: unknown): readonly TextBlock[] {
   }).length
   const lines: string[] = []
   lines.push('recruitment_job_draft · 岗位/Rubric 草案（read_only · zero_write · 零写入）')
-  lines.push(`模板：${asText(template.family)} / ${asText(template.label)}（来源：${asText(template.source)}；模板 ${shortRef(asText(template.template_id))}）`)
+  lines.push(`草案来源：${root.drafted_by_model === true ? '模型起草（本工具只做铁门校验与组装）' : '未起草（等模型给 proposal）'}`)
   lines.push(`岗位名称：${asText(job.title)}（来源：${asText(job.title_source)}）`)
   lines.push('')
   const listSection = (title: string, key: string): void => {
@@ -475,3 +501,4 @@ export function createJobDraftTool(): ReadonlyToolDefinition {
     },
   }
 }
+
