@@ -188,6 +188,14 @@ export interface PendingReviewRow {
   readonly reason: string
   readonly relation: Relation
   readonly required_action: RequiredAction
+  /** 提取出的姓名/手机/邮箱（视觉兜底读出的；未读出则省略该键）。 */
+  readonly candidate_name?: string
+  readonly candidate_phone?: string
+  readonly candidate_email?: string
+  /** 候选信息的来源（`model_read` / `native_text`）。 */
+  readonly candidate_provenance?: string
+  /** 来源文件名（人读定位用）。 */
+  readonly source_name?: string
 }
 
 /** 「连接器异常」一行（全租户共享；三源并集）。 */
@@ -535,8 +543,12 @@ const PENDING_REVIEWS_OWNED_SQL = `
   select q.id::text  as item_id,
          q.run_id::text as run_id,
          q.status     as status,
-         q.deadline   as deadline
+         q.deadline   as deadline,
+         q.reason     as reason,
+         q.machine_result as machine_result,
+         cr.source_name   as source_name
     from recruitment.review_queue q
+    left join recruitment.conversion_run cr on cr.id = q.run_id and cr.tenant_id = q.tenant_id
    where q.tenant_id = $1::uuid
      and q.assignee = $2::uuid
      and q.status in ('QUEUED', 'IN_REVIEW', 'CORRECTED')
@@ -549,8 +561,12 @@ const PENDING_REVIEWS_UNASSIGNED_SQL = `
   select q.id::text  as item_id,
          q.run_id::text as run_id,
          q.status     as status,
-         q.deadline   as deadline
+         q.deadline   as deadline,
+         q.reason     as reason,
+         q.machine_result as machine_result,
+         cr.source_name   as source_name
     from recruitment.review_queue q
+    left join recruitment.conversion_run cr on cr.id = q.run_id and cr.tenant_id = q.tenant_id
    where q.tenant_id = $1::uuid
      and q.assignee is null
      and q.status = 'QUEUED'
@@ -898,6 +914,40 @@ interface ReviewDbRow {
   run_id: string
   status: string
   deadline: Date | string | null
+  reason: string | null
+  machine_result: unknown
+  source_name: string | null
+}
+
+/** `machine_result` 里我们关心的形状（pipeline 写入时的子集）。 */
+interface ReviewMachineResult {
+  candidate?: {
+    name?: { value?: string, source?: string } | null
+    phone?: { value?: string, source?: string } | null
+    email?: { value?: string, source?: string } | null
+  } | null
+}
+
+/** 把 `machine_result` 投影成人读的候选字段（未读出则省略键，不写 null）。 */
+function reviewCandidateFields(machine: unknown): {
+  candidate_name?: string
+  candidate_phone?: string
+  candidate_email?: string
+  candidate_provenance?: string
+} {
+  if (machine === null || typeof machine !== 'object' || Array.isArray(machine)) return {}
+  const candidate = (machine as ReviewMachineResult).candidate
+  if (candidate === null || candidate === undefined) return {}
+  const name = typeof candidate.name?.value === 'string' && candidate.name.value !== '' ? candidate.name.value : undefined
+  const phone = typeof candidate.phone?.value === 'string' && candidate.phone.value !== '' ? candidate.phone.value : undefined
+  const email = typeof candidate.email?.value === 'string' && candidate.email.value !== '' ? candidate.email.value : undefined
+  const provenance = candidate.name?.source ?? candidate.phone?.source ?? candidate.email?.source
+  return {
+    ...(name === undefined ? {} : { candidate_name: name }),
+    ...(phone === undefined ? {} : { candidate_phone: phone }),
+    ...(email === undefined ? {} : { candidate_email: email }),
+    ...(provenance === undefined ? {} : { candidate_provenance: provenance }),
+  }
 }
 
 interface IncidentDbRow {
@@ -1074,9 +1124,11 @@ export async function readWorkbenchProjection(
       status: row.status,
       deadline: deadlineIso,
       overdue,
-      reason: `人工复核队列条目（status=${row.status}）${overdue ? '，已过截止时间' : ''}`,
+      reason: row.reason ?? `人工复核队列条目（status=${row.status}）${overdue ? '，已过截止时间' : ''}`,
       relation,
       required_action: 'RESOLVE_REVIEW_ITEM',
+      ...reviewCandidateFields(row.machine_result),
+      ...(row.source_name === null ? {} : { source_name: row.source_name }),
     }
   }
   const pendingReviewsOwned = reviewsOwnedResult.rows.map((row) => toReviewRow(row, 'REVIEWER'))

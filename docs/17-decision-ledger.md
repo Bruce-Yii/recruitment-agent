@@ -2489,3 +2489,18 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   - 证据：私有库 `Bruce-Yii/recruitment-agent-evidence@f8fa1d86b16c347510335ef45ce6d80cbdd14f64`（`issue158-live-2026-12-04/`）。
   **边界**：`actions-job.ts` 的 HTTP 契约随 `proposal` 新增与 `template_id` 移除而变更（UI 侧当前未消费该字段）；实测用本机 `ra_s6s7`（已补齐缺失迁移 0026）；Issue #158 保持 OPEN 待云端复审，复审通过后解冻 Issue #157 跑 Live Run 05。
 
+- **D-225（2026-12-04，总控；Issue #168 P0-A2：review_queue 产品闭环 + CI 服务端类型门；关联 D-224）**
+  **来源**：产品负责人 PR-A1/PR-A2 任务书。PR **#185**（CI）+ **#184**（判分器）+ **#186**（review_queue 闭环）。
+  **背景（闭环断裂）**：解析板块的 `PENDING_REVIEW` 终态会把材料写进 `conversion_run` + `review_queue`，但产品侧**没有任何入口能看到它们**——HR 在面板上看不到"有材料等我确认"，闭环断在"写进库但没人能处理"。
+  **新增 `src/tools/review-queue.ts`**：
+  - `recruitment_review_queue_list`（**只读**）：列 QUEUED 项，展示提取出的姓名/手机/邮箱（含 provenance 与页码）、摘录、`review_item_id`、来源文件名与覆盖率。Agent 可替 HR 查，但不能替 HR 决定。
+  - `recruitment_review_queue_confirm`（**人类动作**）：必须过 approval 闸门（与 S6/S8/S10 同一 `ApprovalRequester` 口径，缺省 = 拒绝）。CONFIRM 在一个事务里建候选人与申请并把队列项置 APPROVED；REJECT 关闭队列项不建档（理由必填，写进 `review_audit`）。模型读出的联系方式是**弱标识**：只建新档、不自动合并旧档（D-67）。
+  - 面板读路由：`overview.ts` 的 `pending_reviews` 扩展了 `candidate_name/phone/email/provenance/source_name`，HR 在工作台直接看得到。
+  **实测（REAL_17，真实 PG `ra_a2`，真实视觉兜底）**：视觉兜底 → `PENDING_REVIEW` 入队 → list 看到 `Sandra Elvis / 9988774455 / sandra.elvis.the.king25@gmail.example.com`（provenance=vision）→ HR 确认 → 队列清空（`queue_after=0`），新建候选人 `d80d8c46…` + 申请 `9e1bf31d…`（stage=S6）。DB 独立读回：`review_audit` 完整两跳 `QUEUED→IN_REVIEW→APPROVED`。
+  **顺带发现并遵守的两条库级铁律（不是绕过）**：① `fn_review_transition_allowed` 只允许 8 条边，`QUEUED→APPROVED` 非法，必须先认领 `IN_REVIEW` 再落终态（同一事务，中间态对外不可见）；② 终态 `reason` 必须是新值，不得沿用 `IN_REVIEW` 的理由。
+  **CI 服务端类型门（PR #185）**：plugin job 新增 `npx tsc -p tsconfig.server.json --noEmit`。这是 D-224 那个"用错 tsc 配置"缺陷的结构性修补——`tsconfig.json` 只含 `src/client`+`src/app`，服务端代码此前从未被 CI 检查。
+  **判分器（PR #184）**：PR #156 rebase 到 job-draft 2.0.0 + 4 种终态；新增 `PENDING_REVIEW` 判定分支与 8 条金标准负例（含"严禁判 REJECT"、"没有对应申请"、prompt 自带 UUID 放行、REAL_17/18 诚实待确认 PASS / 谎称已入库 FAIL）。
+  **看板清理**：关闭 #158（已复审通过）与历史评测单 #141/#143/#148/#150/#154；看板只保留 **#157**（Live Run 05）与 **#168**。
+  **验收**：`tsc -p tsconfig.server.json`=0、`tsc -p tsconfig.json`=0；插件全量 **3234 tests / 3227 pass / 0 fail / 7 declared skips**。
+  **边界**：S7/S10 隐蔽死规则清理（P0-1/P0-2）本轮未做，留待下一轮；review_queue 确认目前只做"新建候选人与申请"，未做"关联到已有申请"的分支（弱身份不得自动关联，D-67）。
+
