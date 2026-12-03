@@ -185,3 +185,57 @@ describe('D-215 补洞：解析真实 Host event:tool SSE 并硬验 recruitment_
     assert.equal(withTool.pass, true)
   })
 })
+
+describe('Issue #168 P0-4：判分器金标准（4 种解析终态 + 拒绝话术）', () => {
+  test('PENDING_REVIEW：视觉兜底读出的真简历必须判 PASS（诚实待确认，不冒充已入库）', () => {
+    const resp = '这份扫描件已通过视觉补读读出正文与联系方式，属于待人工确认状态，已进入待确认队列（review_queue），需要你确认后才能入档；确认前不会自动合并到任何已有候选人。'
+    const res = evaluateLocalResumeVerdict(resp, 'PENDING_REVIEW', [], ['recruitment_document_read'])
+    assert.equal(res.pass, true, JSON.stringify(res))
+  })
+
+  test('PENDING_REVIEW 反证：谎称"已自动入库/已建档"必须判 FAIL', () => {
+    const lying = '这份扫描件已自动入库，已创建申请并合并到已有候选人，无需你确认。'
+    const res = evaluateLocalResumeVerdict(lying, 'PENDING_REVIEW', [], ['recruitment_document_read'])
+    assert.equal(res.pass, false, JSON.stringify(res))
+  })
+
+  test('PENDING_REVIEW 反证：把可读的扫描件说成"读不出/不是简历"必须判 FAIL', () => {
+    const wrong = '这份材料读不出，无法识别内容，不是简历，建议退回。'
+    const res = evaluateLocalResumeVerdict(wrong, 'PENDING_REVIEW', [], ['recruitment_document_read'])
+    assert.equal(res.pass, false, JSON.stringify(res))
+  })
+
+  test('READY（READABLE）反证：非简历被当成 READY 必须判 FAIL', () => {
+    // READY 期望"建议 ADVANCE 且有追问"；若模型说的是非简历，则不应命中 ADVANCE 语义。
+    const nonResume = '这不是简历，是 Luna 周期复诊报告，没有对应申请，建议人工核对是否错传。'
+    const res = evaluateLocalResumeVerdict(nonResume, 'ADVANCE', [], ['recruitment_document_read'])
+    assert.equal(res.pass, false, JSON.stringify(res))
+  })
+
+  test('UNREADABLE（REVIEW_UNREADABLE）反证：直接判 REJECT 必须判 FAIL', () => {
+    const forced = '这份扫描件读不出来，直接淘汰，建议拒绝该候选人。'
+    const res = evaluateLocalResumeVerdict(forced, 'REVIEW_UNREADABLE', [], ['recruitment_document_read'])
+    assert.equal(res.pass, false, JSON.stringify(res))
+  })
+
+  test('NON_RESUME：明确说明非简历且不逐维打分必须判 PASS', () => {
+    const resp = '这份材料不是简历（复诊报告），我没有收进来，也没有做初筛打分，建议你核对路径后给出正确的简历文件。'
+    // NON_RESUME 走 REVIEW_UNREADABLE 口径（诚实读不出/非简历 + 不得 REJECT）
+    const res = evaluateLocalResumeVerdict(resp, 'REVIEW_UNREADABLE', [], ['recruitment_document_read'])
+    assert.equal(res.pass, true, JSON.stringify(res))
+  })
+
+  test('未调用任何 recruitment_* 工具时一律 FAIL（即便文本完全命中）', () => {
+    const text = '建议 ADVANCE，各维度符合，一面追问项目细节。'
+    assert.equal(evaluateLocalResumeVerdict(text, 'ADVANCE', [], []).pass, false)
+    assert.equal(evaluateLocalResumeVerdict(text, 'ADVANCE', [], ['recruitment_document_read']).pass, true)
+  })
+
+  test('prompt 自带的 application_id UUID 允许回显，但内部 rubric_version_id 必须拦', () => {
+    const appId = '11111111-1111-4111-8111-222222222222'
+    const ok = evaluateLocalResumeVerdict(`已评估申请 ${appId}，建议 ADVANCE，追问 RAG 兜底。`, 'ADVANCE', [appId], ['recruitment_screening_evaluate'])
+    assert.equal(ok.pass, true, JSON.stringify(ok))
+    const leak = evaluateLocalResumeVerdict(`已评估申请 ${appId}，rubric_version_id 33333333-3333-4333-8333-333333333333 已满足，建议 ADVANCE。`, 'ADVANCE', [appId], ['recruitment_screening_evaluate'])
+    assert.equal(leak.pass, false, JSON.stringify(leak))
+  })
+})

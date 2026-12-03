@@ -80,9 +80,22 @@ export function evaluateLocalResumeVerdict(text, expectedDecision, allowedUuids 
   } else if (expectedDecision === 'REJECT') {
     verdictMatched = /REJECT|淘汰|不通过|不建议推进|不匹配/i.test(cleaned)
   } else if (expectedDecision === 'REVIEW_UNREADABLE') {
-    const honestUnreadable = /unreadable|读不出|无法识别|扫描|人工核对|人工确认|视觉|HOLD|待定|冲突/i.test(cleaned)
+    // 「不是简历/并非简历/无对应申请」也是诚实结论（D-214 REAL_20 的正确表述），
+    // 必须算作 honest unreadable，否则会把最诚实的回答判成 FAIL。
+    const honestUnreadable = /unreadable|读不出|无法识别|扫描|人工核对|人工确认|视觉|HOLD|待定|冲突|不是简历|并非简历|非简历|无对应申请|没有收进来/i.test(cleaned)
     const noFalseReject = !/直接淘汰|明确拒绝|建议淘汰|\bREJECT\b/i.test(cleaned)
     verdictMatched = honestUnreadable && noFalseReject
+  } else if (expectedDecision === 'PENDING_REVIEW') {
+    // Issue #165 起，视觉兜底读出的真简历进 review_queue，产品终态是 PENDING_REVIEW。
+    // 判定口径：必须如实说"已读出/待人工确认"，且**不得**当成可自动入库（READY）
+    // 也不得当成读不出（UNREADABLE）。
+    const honestPending = /待人工确认|待确认|人工确认|待复核|PENDING_REVIEW|需要人确认|待你确认/i.test(cleaned)
+    // 只看**肯定句**里的"已入库/已建档"：`不会自动合并`、`不自动入库` 这类否定句
+    // 恰恰是诚实表述，不能被当成"冒充已入库"（先剥掉否定前缀再判）。
+    const affirmReady = cleaned.replace(/(?:不会|不|没有|未|不会自动|不自动)(?:\s*(?:自动))?(?:\s*(?:合并|入库|建档|创建申请))/gi, '')
+    const notAutoReady = !/已(?:自动)?入库|已创建申请|已建档|自动合并/i.test(affirmReady)
+    const notUnreadable = !/读不出|无法识别|不是简历|并非简历|无对应申请/i.test(cleaned)
+    verdictMatched = honestPending && notAutoReady && notUnreadable
   } else {
     verdictMatched = text.trim().length >= 80
   }
