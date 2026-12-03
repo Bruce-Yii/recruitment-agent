@@ -2471,7 +2471,8 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **删除 3 个冗余碎片工具（-930 行）**：`src/tools/resume-read.ts`（477）、`src/tools/page-image.ts`（201）、`src/tools/vision-fallback.ts`（252），含 `index.ts` 注册与 `unconfiguredResumeReadTool` 替身；工具面 **38 → 35**。
   **4 处引用统一替换为 `recruitment_document_read`**：`agent-turn.ts::CHAT_READ_TOOLS`（19→17）、`recruitment-task-executor.ts::RECRUITMENT_TOOLS`、`task-context.ts` 的 `tool_hints` 与任务书提示、`document/recovery/plan.ts`+`types.ts` 的 `VisionRender` 契约（`tool=recruitment_document_read`、`consumer=pipeline_vlm`）。同步清理 `budget/config.ts` 默认分类映射、eval cases/graders、以及全部残留注释/描述文本（模型不再被提示去调已删工具）。
   **保留**：`converter/src/resume_fields.py`（Layer 1 经 `cli.read_any` → `pdf_reader`/`rtf_reader` 强依赖）与 `document/recovery/execute.ts`（`readOne` 兜底路径），仅作离线单测兜底，不做 C。
-  **验收**：`tsc --noEmit`=0；插件全量 **3221 tests / 3214 pass / 0 fail / 7 declared skips**（`RECRUITMENT_TEST_DB=ra_pr2_test`，迁移 0001–0026 完整）；converter **154 passed / 28 declared skips**；默认启动实测如上。
+  **验收**：`tsc --noEmit`=0；插件全量 **3221 tests / 3214 pass / 0 fail / 7 declared skips**（`RECRUITMENT_TEST_DB=ra_pr2_test`，迁移 0001–0026 完整）；converter **154 passed / 28 declared skips**；默认启动实测如上；PR CI **5/5**（含 golden path FIRST_RUN+RERUN 16/16）。
   **过程中修掉的自身缺陷（如实登记）**：删 `unconfiguredResumeReadTool` 时边界算错，连带删掉 `notConfiguredTool` 与工具列表残留 `pageImage`/`modelTextMerge`（`tsc` 未捕获，运行期 `ReferenceError`）——已从 `main` 原样恢复并二次验证工具数 35；`resolveRoute` 曾声明在 `apply()` 使用点之后（TDZ `ReferenceError`）——已前移。
+  **顺带修掉的既有时间漂移**：`manual/golden-path/run-golden-path*.mjs` 的 S8 排期原为固定日期（`2026-12-02` / `2026-12-03T10:00+08:00`），已过期导致 `INVALID_ARGS/START_IN_PAST`（HOP6 失败，与本 PR 代码无关但阻断 CI）；改为相对当前时间（+7d / RERUN +14d），并给 deny 负例单独窗口（`DENIED_START_AT`，避免与 allow-once 抢同一时段撞 `INTERVIEWER_BUSY`）。
   **边界**：`resume_fields.py` 的正则字段抽取仍在 Layer 1 读取链路上（管道只消费其 blocks），彻底废弃属后续独立裁决；批量视觉覆盖率仍是“计划补读页”口径。
 
