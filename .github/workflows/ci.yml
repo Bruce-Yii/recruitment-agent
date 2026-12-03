@@ -190,6 +190,14 @@ jobs:
         # PowerShell 里引号规则不一致，本机验不了的守卫等于没有守卫。
         run: node scripts/clean-load.mjs
 
+      - name: Typecheck server code (tsc -p tsconfig.server.json)
+        # 为什么必须单独跑：`tsconfig.json` 只覆盖 src/client + src/app（浏览器构建用），
+        # **不含 src/tools 与 src/domain**。历史上 PR-1/PR-2 期间多次"tsc=0"其实从未检查
+        # 服务端代码，真实的类型错误（evidence 类型、coverage.ratio 可选性、bbox:null）
+        # 一直被漏到运行期才炸（D-224）。这一道门把服务端 TS 类型错误永久堵在 CI。
+        working-directory: dsh/dsh-recruitment
+        run: npx tsc -p tsconfig.server.json --noEmit
+
       - name: D-109 调度预算机检
         # D-109 §3 的预算条款原本没有度量口径、也没有机检 —— 一个无法失败的预算不是预算。
         # 口径与棘轮规则见 docs/17 的 D-109.1 修订与 scripts/runtime-budget.mjs 的文件头。
