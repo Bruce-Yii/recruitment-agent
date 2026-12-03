@@ -88,6 +88,19 @@ const FUTURE_START_AT = (() => {
   const sign = off >= 0 ? '+' : '-'
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}:00${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`
 })()
+
+/**
+ * deny 负例专用时段：必须与 allow-once 正例**错开**。
+ * 正例会在 +14 天写入 round 1 并占住面试官 103/104；负例若复用同一时段，
+ * 重放时会先撞 `CONFLICT_SLOT/INTERVIEWER_BUSY`，测不到 approval 闸门本身。
+ */
+const DENIED_START_AT = (() => {
+  const at = new Date(Date.now() + 44 * 24 * 60 * 60 * 1000)
+  const pad = (n) => String(n).padStart(2, '0')
+  const off = -at.getTimezoneOffset()
+  const sign = off >= 0 ? '+' : '-'
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}:00${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`
+})()
 // 幂等键在 S6 之后按 application_id 生成（见下方 scheduleKey / scorecardKey）：
 // 同一条申请重跑 → 同一个键 → replay；不同申请互不串键（否则会 IDEMPOTENCY_KEY_REUSED）。
 /** 合成候选人的强标识（与 fixtures/build_synthetic_resume.py 生成 PDF 里的值一致）。
@@ -1077,7 +1090,7 @@ const scheduleDeniedArgs = {
   application_id: applicationId,
   round_no: 2,
   slot_code: 'DEFAULT',
-  scheduled_start_at: FUTURE_START_AT,
+  scheduled_start_at: DENIED_START_AT,
   duration_minutes: 60,
   timezone: 'Asia/Shanghai',
   delivery_mode: 'VIDEO',
