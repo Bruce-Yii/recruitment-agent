@@ -74,9 +74,15 @@ const STAGE_CONFIRMATION = '我确认：林承宇这一轮面试通过，进入�
  *  2026-12-09 10:00+08 在本次复跑时对 103/104 均空闲；过期后需改到未来。 */
 const SCHEDULED_START_AT = '2026-12-09T10:00:00+08:00'
 
-/** 负例 HOP 的排期时间：**相对当前时间**，避免固定日期过期后误报 START_IN_PAST。 */
+/**
+ * 负例 HOP 的排期时间：**相对当前时间**，避免固定日期过期后误报 START_IN_PAST。
+ *
+ * 为什么 +14 天而不是 +7：FIRST_RUN 已用 +7 天写入了 round 1 面试（面试官 103/104）；
+ * RERUN 若复用同一时段，deny 负例会先撞 `CONFLICT_SLOT/INTERVIEWER_BUSY`，测不到闸门本身。
+ * 两个脚本各用一段互不重叠的未来时段，才既能长期有效、又不会互相占位。
+ */
 const FUTURE_START_AT = (() => {
-  const at = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+  const at = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
   const pad = (n) => String(n).padStart(2, '0')
   const off = -at.getTimezoneOffset()
   const sign = off >= 0 ? '+' : '-'
