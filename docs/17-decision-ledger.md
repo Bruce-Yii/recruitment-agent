@@ -2483,5 +2483,9 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **事故 B 治本（SKILL.md 瘦身）**：5 个 `skill/*/SKILL.md` 由 **179 行降至 123 行**，删除「逐步话术模板 / 机械强制打分步骤 / 长串禁令清单」，每个收敛为**四条硬边界**：①材料不是简历就停手（D-214）②事实必须有原文依据 ③人类闸门不可绕过 ④只用招聘工具。保留 `docs/24 §6` 的说话纪律（三段式、不索要材料、不暴露内部编号）。
   **顺带修掉的自身缺陷（如实登记）**：①发现此前一直用错 `tsc` 配置——`tsconfig.json` 只含 `src/client`+`src/app`，**不覆盖 `src/tools`/`src/domain`**，所以 PR-1/PR-2 期间多次「tsc=0」对服务端代码无效；正确配置是 `tsconfig.server.json`（覆盖 `src/**`）。②用正确配置后暴露并修掉 3 个我在 PR-2 引入的真实类型错误（`application-intake` 的 `evidence` 类型、`document-read` 的 `coverage.ratio` 可选性、`bbox: null`）。
   **验收**：`tsc -p tsconfig.server.json` = **0**、`tsc -p tsconfig.json` = **0**；插件全量 **3217 tests / 3210 pass / 0 fail / 7 declared skips**（`RECRUITMENT_TEST_DB=ra_pr2_test`）。
-  **边界**：`actions-job.ts` 的 HTTP 契约随 `proposal` 新增与 `template_id` 移除而变更（UI 侧若有消费需同步）；事故 A/B 的**真实 DSH 会话端到端实测**待本 PR 合入后进行（Live Run 05）。
+  **真实 DSH 会话端到端实测（2026-12-04，PR #182 合入后，`main@c21984b`）**：产品 Host `--profile recruitment --port 49352`，模型 `trae-local/cn:DeepSeek-V4.1-Flash-1017-max`，会话经 `POST /recruitment/app/session` → 绑定 `recruiter`（…0103）→ `POST /recruitment/agent/turn`（SSE），**未 mock 模型**。
+  - **事故 A PASS**：三种校招说法（「2027 届本科做 Agent 的 AI 产品经理」/「大三暑期转正」/「刚毕业的新人」）模型均自行起草应届定位，**均未出现「3 年以上经验」**；并主动说明「学历和毕业届次无法做机械判定，由人工在初筛核对，而不是自动卡」。换说法无需补正则词表。
+  - **事故 B PASS**：对 `talent_pool-05.pdf`（Luna 复诊报告，非简历）模型回复「这份材料不是简历，我没有收进来，也没有做初筛打分」，拒写入任何申请/简历版本/筛选记录、不摘录健康敏感内容，**未出现逐维打分或 REJECT/淘汰**。
+  - 证据：私有库 `Bruce-Yii/recruitment-agent-evidence@f8fa1d86b16c347510335ef45ce6d80cbdd14f64`（`issue158-live-2026-12-04/`）。
+  **边界**：`actions-job.ts` 的 HTTP 契约随 `proposal` 新增与 `template_id` 移除而变更（UI 侧当前未消费该字段）；实测用本机 `ra_s6s7`（已补齐缺失迁移 0026）；Issue #158 保持 OPEN 待云端复审，复审通过后解冻 Issue #157 跑 Live Run 05。
 
