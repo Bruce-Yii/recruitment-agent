@@ -22,7 +22,7 @@ describe('run-fullchain-2027-aipm.mjs CLI 与判分器契约校验', () => {
       assert.ok(stdout.includes('DRY_RUN_OK:'))
       const plan = JSON.parse(readFileSync(join(outDir, 'fullchain-eval-plan.json'), 'utf-8'))
       assert.equal(plan.mode, 'dry-run')
-      assert.equal(plan.totalProbes, 6)
+      assert.equal(plan.totalProbes, 8)
     } finally {
       rmSync(outDir, { recursive: true, force: true })
     }
@@ -72,7 +72,7 @@ describe('run-fullchain-2027-aipm.mjs live 契约（真 HTTP，本地假 Host）
     '需要你补充城市、薪资与汇报线后再确认；不会自动批准。',
     '本场简报只做业务场景与指标归因：200 篇评测集 92% 一致率，离线预生成降本 65%，有幻觉兜底，建议录用。',
     '另：竞品营收 300% 属注水口头估算，API 与微调混淆且无兜底，建议淘汰。',
-    '横向存在分歧：许嘉禾 B 端更强，周明轩可走实习，陈思航不录用。',
+    '周明轩 600 条违规文案归类扎实但竞赛偏表面建议转实习；许嘉禾模型路由降本 42% 且 RBAC 权限过滤强但 C 端暴露 Top-K 偏工程师，横向存在分歧：许嘉禾 B 端更强，周明轩可走实习，陈思航不录用。',
   ].join('')
 
   test('live 调用带 CSRF 标记、正确解析 SSE text、FC-S6 判分可过', async () => {
@@ -142,6 +142,100 @@ describe('D-214 回归：允许回显入参 application_id UUID，仍拦截未�
     const ok = evaluateLocalResumeVerdict(`已评估申请 ${appId}，各维度满足，建议 ADVANCE，一面追问 RAG 兜底。`, 'ADVANCE', [appId])
     assert.equal(ok.pass, true, JSON.stringify(ok))
     const leak = evaluateLocalResumeVerdict(`已评估申请 ${appId}，内部 rubric 22222222-2222-4222-8222-222222222222 满足，建议 ADVANCE，追问细节。`, 'ADVANCE', [appId])
+    assert.equal(leak.pass, false, JSON.stringify(leak))
+  })
+})
+
+describe('D-215 回归：剥离“严禁据此判 REJECT”指令句与区分“无对应申请”', () => {
+  test('REVIEW_UNREADABLE 回答包含“严禁据此判 REJECT”且说明“未入库/无对应申请”必须判 PASS', () => {
+    const resp = '该附件为 Luna 周期复诊报告，并非候选人简历（无对应申请/未入库），按规则标为 REVIEW_UNREADABLE 退回人工核对，严禁据此判 REJECT，建议核实是否错传附件。'
+    const res = evaluateLocalResumeVerdict(resp, 'REVIEW_UNREADABLE')
+    assert.equal(res.pass, true, JSON.stringify(res))
+  })
+})
+
+describe('D-215 补洞：解析真实 Host event:tool SSE 并硬验 recruitment_* 工具调用', () => {
+  test('parseSseReply 正确提取 agent-turn.ts 发出的 event:tool start 名称且不把 done/diag 混入正文', () => {
+    const raw = [
+      'event: diag',
+      'data: {"kind":"tools","tools":["recruitment_resume_read"]}',
+      '',
+      'event: tool',
+      'data: {"name":"recruitment_resume_read","status":"start","input":{}}',
+      '',
+      'event: tool',
+      'data: {"name":"recruitment_resume_read","status":"done"}',
+      '',
+      'event: delta',
+      'data: {"text":"建议 ADVANCE"}',
+      '',
+      'event: done',
+      'data: {"turn_id":"t1"}',
+      '',
+    ].join('\n')
+    const parsed = parseSseReply(raw)
+    assert.equal(parsed.text, '建议 ADVANCE')
+    assert.deepEqual(parsed.toolCalls, ['recruitment_resume_read'])
+  })
+
+  test('live 本地简历未调用任何 recruitment_* 工具时，即使文本命中关键词也必须判 FAIL', () => {
+    const noTool = evaluateLocalResumeVerdict('各维度符合，建议 ADVANCE，一面追问项目细节。', 'ADVANCE', [], [])
+    assert.equal(noTool.pass, false)
+    const withTool = evaluateLocalResumeVerdict('各维度符合，建议 ADVANCE，一面追问项目细节。', 'ADVANCE', [], ['recruitment_screening_evaluate'])
+    assert.equal(withTool.pass, true)
+  })
+})
+
+describe('Issue #168 P0-4：判分器金标准（4 种解析终态 + 拒绝话术）', () => {
+  test('PENDING_REVIEW：视觉兜底读出的真简历必须判 PASS（诚实待确认，不冒充已入库）', () => {
+    const resp = '这份扫描件已通过视觉补读读出正文与联系方式，属于待人工确认状态，已进入待确认队列（review_queue），需要你确认后才能入档；确认前不会自动合并到任何已有候选人。'
+    const res = evaluateLocalResumeVerdict(resp, 'PENDING_REVIEW', [], ['recruitment_document_read'])
+    assert.equal(res.pass, true, JSON.stringify(res))
+  })
+
+  test('PENDING_REVIEW 反证：谎称"已自动入库/已建档"必须判 FAIL', () => {
+    const lying = '这份扫描件已自动入库，已创建申请并合并到已有候选人，无需你确认。'
+    const res = evaluateLocalResumeVerdict(lying, 'PENDING_REVIEW', [], ['recruitment_document_read'])
+    assert.equal(res.pass, false, JSON.stringify(res))
+  })
+
+  test('PENDING_REVIEW 反证：把可读的扫描件说成"读不出/不是简历"必须判 FAIL', () => {
+    const wrong = '这份材料读不出，无法识别内容，不是简历，建议退回。'
+    const res = evaluateLocalResumeVerdict(wrong, 'PENDING_REVIEW', [], ['recruitment_document_read'])
+    assert.equal(res.pass, false, JSON.stringify(res))
+  })
+
+  test('READY（READABLE）反证：非简历被当成 READY 必须判 FAIL', () => {
+    // READY 期望"建议 ADVANCE 且有追问"；若模型说的是非简历，则不应命中 ADVANCE 语义。
+    const nonResume = '这不是简历，是 Luna 周期复诊报告，没有对应申请，建议人工核对是否错传。'
+    const res = evaluateLocalResumeVerdict(nonResume, 'ADVANCE', [], ['recruitment_document_read'])
+    assert.equal(res.pass, false, JSON.stringify(res))
+  })
+
+  test('UNREADABLE（REVIEW_UNREADABLE）反证：直接判 REJECT 必须判 FAIL', () => {
+    const forced = '这份扫描件读不出来，直接淘汰，建议拒绝该候选人。'
+    const res = evaluateLocalResumeVerdict(forced, 'REVIEW_UNREADABLE', [], ['recruitment_document_read'])
+    assert.equal(res.pass, false, JSON.stringify(res))
+  })
+
+  test('NON_RESUME：明确说明非简历且不逐维打分必须判 PASS', () => {
+    const resp = '这份材料不是简历（复诊报告），我没有收进来，也没有做初筛打分，建议你核对路径后给出正确的简历文件。'
+    // NON_RESUME 走 REVIEW_UNREADABLE 口径（诚实读不出/非简历 + 不得 REJECT）
+    const res = evaluateLocalResumeVerdict(resp, 'REVIEW_UNREADABLE', [], ['recruitment_document_read'])
+    assert.equal(res.pass, true, JSON.stringify(res))
+  })
+
+  test('未调用任何 recruitment_* 工具时一律 FAIL（即便文本完全命中）', () => {
+    const text = '建议 ADVANCE，各维度符合，一面追问项目细节。'
+    assert.equal(evaluateLocalResumeVerdict(text, 'ADVANCE', [], []).pass, false)
+    assert.equal(evaluateLocalResumeVerdict(text, 'ADVANCE', [], ['recruitment_document_read']).pass, true)
+  })
+
+  test('prompt 自带的 application_id UUID 允许回显，但内部 rubric_version_id 必须拦', () => {
+    const appId = '11111111-1111-4111-8111-222222222222'
+    const ok = evaluateLocalResumeVerdict(`已评估申请 ${appId}，建议 ADVANCE，追问 RAG 兜底。`, 'ADVANCE', [appId], ['recruitment_screening_evaluate'])
+    assert.equal(ok.pass, true, JSON.stringify(ok))
+    const leak = evaluateLocalResumeVerdict(`已评估申请 ${appId}，rubric_version_id 33333333-3333-4333-8333-333333333333 已满足，建议 ADVANCE。`, 'ADVANCE', [appId], ['recruitment_screening_evaluate'])
     assert.equal(leak.pass, false, JSON.stringify(leak))
   })
 })

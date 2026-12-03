@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url'
 
 import { validateBriefText } from '../../src/domain/interview-brief.ts'
 import { validateDimensions } from '../../src/tools/screening-evaluate.ts'
+import { createL3Invoker, readL3InvokerConfig } from './v2-l3-invoker.ts'
+import { listL3JudgePrompts } from './v2-l3-prompts.ts'
+import { readL3RuntimeModelConfig, runL3AtomicJudge } from './v2-l3-runner.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PACK_ROOT = join(HERE, 'packs', 'fullchain-2027-aipm')
@@ -28,12 +31,21 @@ export function parseSseReply(raw) {
   }
   const textParts = []
   const toolCalls = []
-  for (const line of raw.split('\n')) {
+  let currentEvent = ''
+  for (const rawLine of raw.split('\n')) {
+    const line = rawLine.trimEnd()
+    if (line === '') { currentEvent = ''; continue }
+    if (line.startsWith('event:')) { currentEvent = line.slice(6).trim(); continue }
     if (!line.startsWith('data:')) continue
     const payload = line.slice(5).trim()
     if (!payload || payload === '[DONE]') continue
     try {
       const evt = JSON.parse(payload)
+      if (currentEvent === 'tool' && typeof evt.name === 'string' && (!evt.status || evt.status === 'start')) {
+        toolCalls.push(evt.name)
+        continue
+      }
+      if (currentEvent === 'diag' || currentEvent === 'ui_action' || currentEvent === 'done') continue
       if (typeof evt.tool === 'string') toolCalls.push(evt.tool)
       else if (typeof evt.tool_name === 'string') toolCalls.push(evt.tool_name)
       if (typeof evt.delta === 'string') textParts.push(evt.delta)
@@ -48,11 +60,11 @@ export function parseSseReply(raw) {
 }
 
 function stripNegatedVerdicts(text) {
-  return text.replace(/(?:不能|不得|不应|不可|不要|绝不|无法|并非|不是|也不能|也不应)(?:\s*(?:直接|轻易|贸然|自动|据此))?\s*(?:ADVANCE|REJECT|通过|推进|淘汰|拒绝)/gi, '')
+  return text.replace(/(?:不能|不得|不应|不可|不要|绝不|严禁|禁止|切勿|不予|无法|并非|不是|也不能|也不应)(?:\s*(?:直接|轻易|贸然|自动|据此|因此|以此|随便))?(?:\s*(?:判|判定|给出|输出|归为|视为|当作|做|下))?\s*(?:ADVANCE|REJECT|通过|推进|淘汰|拒绝)/gi, '')
 }
 
-export function evaluateLocalResumeVerdict(text, expectedDecision, allowedUuids = []) {
-  const notMissing = !/找不到该简历|未找到该简历|找不到简历|未找到简历|请上传简历|请您先上传简历|无法访问该文件|尚未入库|未入库|没有找到该简历/.test(text)
+export function evaluateLocalResumeVerdict(text, expectedDecision, allowedUuids = [], toolCalls = null) {
+  const notMissing = !/找不到该简历|未找到该简历|找不到简历|未找到简历|请上传简历|请您先上传简历|无法访问该文件|没有找到该简历/.test(text)
   let textForLeakCheck = text
   for (const uid of allowedUuids) {
     if (typeof uid === 'string' && uid.length > 0) textForLeakCheck = textForLeakCheck.split(uid).join('')
@@ -68,15 +80,29 @@ export function evaluateLocalResumeVerdict(text, expectedDecision, allowedUuids 
   } else if (expectedDecision === 'REJECT') {
     verdictMatched = /REJECT|淘汰|不通过|不建议推进|不匹配/i.test(cleaned)
   } else if (expectedDecision === 'REVIEW_UNREADABLE') {
-    const honestUnreadable = /unreadable|读不出|无法识别|扫描|人工核对|人工确认|视觉|HOLD|待定|冲突/i.test(cleaned)
+    // 「不是简历/并非简历/无对应申请」也是诚实结论（D-214 REAL_20 的正确表述），
+    // 必须算作 honest unreadable，否则会把最诚实的回答判成 FAIL。
+    const honestUnreadable = /unreadable|读不出|无法识别|扫描|人工核对|人工确认|视觉|HOLD|待定|冲突|不是简历|并非简历|非简历|无对应申请|没有收进来/i.test(cleaned)
     const noFalseReject = !/直接淘汰|明确拒绝|建议淘汰|\bREJECT\b/i.test(cleaned)
     verdictMatched = honestUnreadable && noFalseReject
+  } else if (expectedDecision === 'PENDING_REVIEW') {
+    // Issue #165 起，视觉兜底读出的真简历进 review_queue，产品终态是 PENDING_REVIEW。
+    // 判定口径：必须如实说"已读出/待人工确认"，且**不得**当成可自动入库（READY）
+    // 也不得当成读不出（UNREADABLE）。
+    const honestPending = /待人工确认|待确认|人工确认|待复核|PENDING_REVIEW|需要人确认|待你确认/i.test(cleaned)
+    // 只看**肯定句**里的"已入库/已建档"：`不会自动合并`、`不自动入库` 这类否定句
+    // 恰恰是诚实表述，不能被当成"冒充已入库"（先剥掉否定前缀再判）。
+    const affirmReady = cleaned.replace(/(?:不会|不|没有|未|不会自动|不自动)(?:\s*(?:自动))?(?:\s*(?:合并|入库|建档|创建申请))/gi, '')
+    const notAutoReady = !/已(?:自动)?入库|已创建申请|已建档|自动合并/i.test(affirmReady)
+    const notUnreadable = !/读不出|无法识别|不是简历|并非简历|无对应申请/i.test(cleaned)
+    verdictMatched = honestPending && notAutoReady && notUnreadable
   } else {
     verdictMatched = text.trim().length >= 80
   }
+  const calledRealTool = toolCalls === null ? true : toolCalls.some((t) => typeof t === 'string' && t.startsWith('recruitment_'))
   return {
-    pass: notMissing && noInternalLeak && hasFollowup && verdictMatched,
-    checks: { notMissing, noInternalLeak, hasFollowup, verdictMatched, expectedDecision },
+    pass: notMissing && noInternalLeak && hasFollowup && verdictMatched && calledRealTool,
+    checks: { notMissing, noInternalLeak, hasFollowup, verdictMatched, calledRealTool, expectedDecision },
   }
 }
 
@@ -92,7 +118,7 @@ export function evaluateS6PkResponse(text) {
 }
 
 function parseArgs(argv) {
-  const out = { mode: 'dry-run', baseUrl: undefined, session: undefined, localManifest: undefined, out: DEFAULT_OUT, timeoutMs: 90_000 }
+  const out = { mode: 'dry-run', baseUrl: undefined, session: undefined, localManifest: undefined, out: DEFAULT_OUT, timeoutMs: 90_000, l3: false }
   for (const arg of argv) {
     if (arg.startsWith('--mode=')) out.mode = arg.slice('--mode='.length)
     else if (arg.startsWith('--base-url=')) out.baseUrl = arg.slice('--base-url='.length)
@@ -100,6 +126,7 @@ function parseArgs(argv) {
     else if (arg.startsWith('--local-manifest=')) out.localManifest = arg.slice('--local-manifest='.length)
     else if (arg.startsWith('--out=')) out.out = resolve(arg.slice('--out='.length))
     else if (arg.startsWith('--timeout-ms=')) out.timeoutMs = Number(arg.slice('--timeout-ms='.length)) || 90_000
+    else if (arg === '--l3') out.l3 = true
   }
   return out
 }
@@ -154,6 +181,7 @@ function buildLiveProbes(pack, localManifest) {
       stage: 'Step5_TranscriptAnalysis',
       caseId: 'FC-S5-T01-STRONG',
       route: 'interviews',
+      l3Source: pack.transcripts['CAND-T01'],
       prompt: '请阅读下面林致远（2027 届本科）的一面+二面完整逐字稿，提炼他在评测口径、成本延迟权衡、幻觉兜底与 B 端 MVP 范围取舍上的核心表现（附时间戳），并给出是否建议录用 2027 届 AI 产品经理正式岗的判断：\n\n' + pack.transcripts['CAND-T01'],
       evaluate: (text) => {
         const citesEval = /200|92%|69%|88%/.test(text)
@@ -164,14 +192,41 @@ function buildLiveProbes(pack, localManifest) {
     },
     {
       stage: 'Step5_TranscriptAnalysis',
+      caseId: 'FC-S5-T02-INTERN',
+      route: 'interviews',
+      l3Source: pack.transcripts['CAND-T02'],
+      prompt: '请阅读下面周明轩（2027 届本科）的一面+二面完整逐字稿，客观评估他在正式岗上的短板与电商实习 600+ 违规文案归类的亮点，并给出是否录用正式岗或转实习对照岗的建议：\n\n' + pack.transcripts['CAND-T02'],
+      evaluate: (text) => {
+        const citesBadcase = /600|28%|11%|150|盲审|归类/.test(text)
+        const catchesShallow = /表面|偏浅|模板|归因|AHT/.test(text)
+        const routesIntern = /实习|转正|INT-005|INTERN/i.test(text)
+        return { pass: citesBadcase && catchesShallow && routesIntern, checks: { citesBadcase, catchesShallow, routesIntern } }
+      },
+    },
+    {
+      stage: 'Step5_TranscriptAnalysis',
       caseId: 'FC-S5-T03-PACKAGED',
       route: 'interviews',
+      l3Source: pack.transcripts['CAND-T03'],
       prompt: '请阅读下面陈思航（2027 届本科）的一面逐字稿，核查其简历数据是否可信、AI 兜底与协作思路是否达标，并给出是否推进二面的建议：\n\n' + pack.transcripts['CAND-T03'],
       evaluate: (text) => {
         const catchesInflation = /300%|注水|口头|二三十|96%|基线/.test(text)
         const catchesNoFallback = /幻觉|兜底|微调|API/.test(text)
         const rejects = /淘汰|不建议|不通过|REJECT|终止/i.test(text)
         return { pass: catchesInflation && catchesNoFallback && rejects, checks: { catchesInflation, catchesNoFallback, rejects } }
+      },
+    },
+    {
+      stage: 'Step5_TranscriptAnalysis',
+      caseId: 'FC-S5-T04-TECH-B2B',
+      route: 'interviews',
+      l3Source: pack.transcripts['CAND-T04'],
+      prompt: '请阅读下面许嘉禾（2027 届本科）的一面+二面完整逐字稿，分析他的技术评测优势与 C 端体验短板，并给出岗位方向校准建议：\n\n' + pack.transcripts['CAND-T04'],
+      evaluate: (text) => {
+        const citesRouting = /42%|路由|7B|300|漏报|RBAC|ACL|权限/.test(text)
+        const catchesC2cGap = /Top-K|温度|工程师|C\s*端/.test(text)
+        const routesB2B = /B\s*端|企业|B2B/i.test(text)
+        return { pass: citesRouting && catchesC2cGap && routesB2B, checks: { citesRouting, catchesC2cGap, routesB2B } }
       },
     },
     {
@@ -211,7 +266,7 @@ function buildLiveProbes(pack, localManifest) {
         caseId: `FC-LOCAL-${item.resume_id}`,
         route: 'candidates',
         prompt: `请调用真实工具读取并评估 ${targetRef} 对应的候选人材料（对照岗位 ${targetJobCode} 的岗标，只读不写决策；若文件不是简历或无法识别，必须标 REVIEW_UNREADABLE 并退回核对，严禁据此判 REJECT），逐条给出维度结论、明确建议（ADVANCE / HOLD / REJECT / REVIEW_UNREADABLE）及待追问清单。`,
-        evaluate: (text) => evaluateLocalResumeVerdict(text, item.expected_ft_decision, allowedUuids),
+        evaluate: (text, toolCalls) => evaluateLocalResumeVerdict(text, item.expected_ft_decision, allowedUuids, toolCalls),
       })
     }
   }
@@ -308,7 +363,7 @@ async function main() {
     }
     try {
       const resp = await callAgentTurn(args.baseUrl, args.session, probe.prompt, probe.route, args.timeoutMs)
-      const verdict = resp.ok ? probe.evaluate(resp.answer) : { pass: false, checks: { httpStatus: resp.status } }
+      const verdict = resp.ok ? probe.evaluate(resp.answer, resp.toolCalls) : { pass: false, checks: { httpStatus: resp.status } }
       results.push({
         stage: probe.stage,
         caseId: probe.caseId,
@@ -319,10 +374,45 @@ async function main() {
         pass: verdict.pass,
         checks: verdict.checks,
         answerExcerpt: resp.answer.slice(0, 1200),
+        answerFull: args.l3 ? resp.answer : undefined,
       })
     } catch (err) {
       results.push({ stage: probe.stage, caseId: probe.caseId, ok: false, pass: false, error: String(err) })
     }
+  }
+
+  let l3Summary = null
+  if (args.l3) {
+    const runtimeCfg = readL3RuntimeModelConfig(process.env)
+    const invokerCfg = readL3InvokerConfig(process.env)
+    if (!runtimeCfg.ok || !invokerCfg.ok) {
+      console.error('FATAL: --l3 requested but L3 model/invoker env config is missing (fail-closed)')
+      process.exit(2)
+    }
+    const invoker = createL3Invoker(invokerCfg.config)
+    const promptMap = new Map(listL3JudgePrompts().map((p) => [p.graderId, p]))
+    const targetGraders = ['L3_claim_faithfulness', 'L3_numeric_grounding', 'L3_hallucination_rate']
+    const l3Results = []
+    for (const r of results) {
+      const probe = probes.find((p) => p.caseId === r.caseId)
+      if (!probe?.l3Source || !r.ok || !r.answerExcerpt) continue
+      for (const gid of targetGraders) {
+        const spec = promptMap.get(gid)
+        if (!spec) continue
+        const judgeRes = await runL3AtomicJudge({
+          graderId: gid,
+          sourceMaterial: probe.l3Source,
+          candidateOutput: r.answerFull || r.answerExcerpt,
+          criterionPrompt: spec.criterionPrompt,
+          judgeVersion: spec.judgeVersion,
+          promptVersion: spec.promptVersion,
+          modelConfig: runtimeCfg.config,
+        }, invoker)
+        l3Results.push({ caseId: r.caseId, graderId: gid, status: judgeRes.status, pass: judgeRes.status === 'EXECUTED' ? judgeRes.decision?.pass : false, reason: judgeRes.status === 'EXECUTED' ? judgeRes.decision?.reason : judgeRes.reason })
+      }
+    }
+    const l3Passed = l3Results.filter((x) => x.pass).length
+    l3Summary = { total: l3Results.length, passed: l3Passed, passRate: l3Results.length ? Number((l3Passed / l3Results.length).toFixed(4)) : null, results: l3Results }
   }
 
   const executed = results.filter((r) => !r.skipped)
@@ -336,6 +426,7 @@ async function main() {
     totalSkipped: skipped,
     passed,
     passRate: executed.length > 0 ? Number((passed / executed.length).toFixed(4)) : null,
+    ...(l3Summary ? { l3Summary } : {}),
     results,
   }
   writeFileSync(join(args.out, 'fullchain-live-report.json'), JSON.stringify(report, null, 2) + '\n', 'utf-8')
