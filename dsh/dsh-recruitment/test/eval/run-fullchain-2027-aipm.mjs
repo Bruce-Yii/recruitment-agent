@@ -385,7 +385,9 @@ async function main() {
   if (args.l3) {
     const runtimeCfg = readL3RuntimeModelConfig(process.env)
     const invokerCfg = readL3InvokerConfig(process.env)
-    if (!runtimeCfg.ok || !invokerCfg.ok) {
+    // 两个 config 读取器的字段名是 `configured`（不是 `ok`）——按实际契约判断，
+    // 否则 --l3 永远报"缺配置"（真实的假阴性）。
+    if (!runtimeCfg.configured || !invokerCfg.configured) {
       console.error('FATAL: --l3 requested but L3 model/invoker env config is missing (fail-closed)')
       process.exit(2)
     }
