@@ -88,9 +88,12 @@ interface MachineResult {
   readonly terminal_state?: string
   readonly reason?: string
   readonly candidate?: {
-    readonly name?: { readonly value?: string, readonly page?: number, readonly source?: string } | null
-    readonly phone?: { readonly value?: string, readonly page?: number, readonly source?: string } | null
-    readonly email?: { readonly value?: string, readonly page?: number, readonly source?: string } | null
+    readonly name?: { readonly value?: string, readonly quote?: string, readonly page?: number, readonly source?: string } | null
+    readonly phone?: { readonly value?: string, readonly quote?: string, readonly page?: number, readonly source?: string } | null
+    readonly email?: { readonly value?: string, readonly quote?: string, readonly page?: number, readonly source?: string } | null
+    readonly skills?: readonly { readonly summary?: string, readonly quote?: string, readonly page?: number, readonly source?: string }[]
+    readonly education?: readonly { readonly summary?: string, readonly quote?: string, readonly page?: number, readonly source?: string }[]
+    readonly work_experience?: readonly { readonly summary?: string, readonly quote?: string, readonly page?: number, readonly source?: string }[]
   } | null
   readonly coverage?: { readonly planned?: number, readonly actual?: number }
 }
@@ -316,6 +319,7 @@ const CONFIRM_OUTPUT_SCHEMA: Record<string, unknown> = {
     candidate_id: { type: 'string' },
     application_id: { type: 'string' },
     application_action: { type: 'string' },
+    candidate_action: { type: 'string', enum: ['CREATED', 'REUSED'] },
     resume_id: { type: 'string' },
     resume_version_id: { type: 'string' },
     rubric_version_id: { type: 'string' },
@@ -498,8 +502,37 @@ interface LockedItem {
   readonly status: string
   readonly run_id: string
   readonly machine_result: MachineResult | null
+  /** `conversion_run.result_json`：**视觉兜底读出的全文与结构字段都在这里**（见下方 PipelineResult）。 */
+  readonly result_json: PipelineResult | null
   readonly source_sha256: string | null
   readonly source_name: string | null
+}
+
+/**
+ * `conversion_run.result_json` 的真实形状（pipeline 落库时的完整结果）。
+ *
+ * 为什么必须读它：`review_queue.machine_result` 只存了 candidate 摘要，
+ * **全文在 pages[].text、经历/教育/技能在 candidate.* 数组里**。
+ * 只读 machine_result 会让转正后的 resume_version 没有正文与经历——
+ * 那样 S7 读到的是"0 正文"，评测再靠"诚实说没正文"过关就是假闭环（云端逐行审出）。
+ */
+interface PipelineResult {
+  readonly terminal_state?: string
+  readonly page_count?: number
+  readonly media_type?: string
+  readonly pages?: readonly {
+    readonly page?: number
+    readonly source?: string
+    readonly text?: string
+  }[]
+  readonly candidate?: {
+    readonly name?: { readonly value?: string, readonly quote?: string, readonly page?: number, readonly source?: string } | null
+    readonly phone?: { readonly value?: string, readonly quote?: string, readonly page?: number, readonly source?: string } | null
+    readonly email?: { readonly value?: string, readonly quote?: string, readonly page?: number, readonly source?: string } | null
+    readonly skills?: readonly { readonly summary?: string, readonly quote?: string, readonly page?: number, readonly source?: string }[]
+    readonly education?: readonly { readonly summary?: string, readonly quote?: string, readonly page?: number, readonly source?: string }[]
+    readonly work_experience?: readonly { readonly summary?: string, readonly quote?: string, readonly page?: number, readonly source?: string }[]
+  } | null
 }
 
 async function lockQueueItem(
@@ -508,7 +541,8 @@ async function lockQueueItem(
   reviewItemId: string,
 ): Promise<LockedItem | null> {
   const { rows } = await client.query<LockedItem>(
-    `select q.id, q.status, q.run_id, q.machine_result, cr.source_sha256, cr.source_name
+    `select q.id, q.status, q.run_id, q.machine_result, cr.result_json,
+            cr.source_sha256, cr.source_name
        from recruitment.review_queue q
        left join recruitment.conversion_run cr on cr.id = q.run_id and cr.tenant_id = q.tenant_id
       where q.id = $1::uuid and q.tenant_id = $2::uuid
@@ -633,8 +667,10 @@ async function confirmIntoRecords(
   // 不是"同邮箱也要硬造第二个档案"。
   const existing = await findActiveCandidate(client, tenantId, email, phone)
   let candidateId: string
+  let candidateAction: 'CREATED' | 'REUSED'
   if (existing !== null) {
     candidateId = existing
+    candidateAction = 'REUSED'
   } else {
     const candidateInsert = await client.query<{ id: string }>(
       `insert into recruitment.candidate
@@ -648,12 +684,13 @@ async function confirmIntoRecords(
       throw contractError('READER_FAILED', { reason_code: 'CANDIDATE_INSERT_FAILED', message: '候选人写入失败' })
     }
     candidateId = inserted
+    candidateAction = 'CREATED'
   }
 
   // ---- 材料链路（否则转正出来的是"空壳申请"：S7 读不到任何简历正文）----
   const sha = item.source_sha256
-  const parsedFields = buildParsedFieldsFromMachineResult(item.machine_result)
-  const text = textFromMachineResult(item.machine_result)
+  const parsedFields = buildParsedFieldsFromMachineResult(item)
+  const text = textFromMachineResult(item)
   const contentSha = sha256Hex(text)
 
   // intake_record.event_id 有外键指向 event_inbox：必须先落一条真实事件（幂等键按材料 sha）。
@@ -751,10 +788,14 @@ async function confirmIntoRecords(
     resume_id: resumeId,
     resume_version_id: resumeVersionId,
     application_action: applicationAction,
+    candidate_action: candidateAction,
     provenance: 'model_read',
     ...(pinnableRubricVersionId === null ? {} : { rubric_version_id: pinnableRubricVersionId }),
-    note: '已按弱身份（provenance=model_read）新建候选人、简历版本与申请，未合并任何已有档案；'
-      + '联系方式已归一化落库，材料正文已写入 resume_version（S7 可直接初筛）。',
+    note: candidateAction === 'REUSED'
+      ? '已关联至同邮箱/手机的已有候选人（未新建档案）；简历版本与申请已按弱身份（provenance=model_read）'
+        + '写入，正文与经历已落 resume_version（S7 可直接初筛）。'
+      : '已按弱身份（provenance=model_read）新建候选人、简历版本与申请，未合并任何已有档案；'
+        + '正文与经历已落 resume_version（S7 可直接初筛）。',
   }
 }
 
@@ -841,9 +882,26 @@ async function upsertReviewEvent(
   return row.event_id
 }
 
-/** 从 `machine_result` 还原人读正文（视觉兜底时 pipeline 只留了候选字段与覆盖率）。 */
-function textFromMachineResult(machine: MachineResult | null): string {
-  const candidate = machine?.candidate ?? null
+/**
+ * 还原材料正文。
+ *
+ * **优先 `result_json.pages[].text`**（视觉兜底读出的完整转写），按页拼接；
+ * 只有拿不到 result_json 时才退回 machine_result 的身份字段（并如实标注）。
+ * @param item - 已锁定的队列项。
+ * @returns 正文（可能为空串，空就说明真的没有正文）。
+ */
+function textFromMachineResult(item: LockedItem): string {
+  const pages = item.result_json?.pages
+  if (Array.isArray(pages) && pages.length > 0) {
+    const parts: string[] = []
+    for (const page of pages) {
+      const text = typeof page?.text === 'string' ? page.text.trim() : ''
+      if (text !== '') parts.push(text)
+    }
+    if (parts.length > 0) return parts.join('\n\n')
+  }
+  // 退路：只有身份字段时拼三行（不假装这是全文）
+  const candidate = item.result_json?.candidate ?? item.machine_result?.candidate ?? null
   const lines: string[] = []
   for (const field of [candidate?.name, candidate?.phone, candidate?.email]) {
     const value = typeof field?.value === 'string' ? field.value.trim() : ''
@@ -852,29 +910,85 @@ function textFromMachineResult(machine: MachineResult | null): string {
   return lines.join('\n')
 }
 
-/** `parsed_fields`：与 S6 同形状（fields + meta + screening），来源标注 model_read。 */
-function buildParsedFieldsFromMachineResult(machine: MachineResult | null): Record<string, unknown> {
-  const candidate = machine?.candidate ?? null
-  const entry = (field: { value?: string, source?: string } | null | undefined, reason: string) => {
+/** 一条结构化字段（与 S6 的 field 形状一致）。 */
+interface ParsedField {
+  readonly state: 'present' | 'absent' | 'unreadable'
+  readonly value: string | null
+  readonly reason: string
+  readonly provenance: 'model_read' | 'native_text'
+  readonly evidence: readonly { readonly page: number | null, readonly bbox: number[] | null, readonly text: string }[]
+}
+
+/**
+ * 从 `result_json` 还原结构化字段。
+ *
+ * **不再把 work_experience / education 硬编码成 `unreadable`**——视觉兜底确实读出了它们
+ * （带 quote 与 page），丢掉等于把已读到的证据作废，S7 就永远只能看到"0 正文 0 经历"。
+ * @param item - 已锁定的队列项。
+ * @returns `parsed_fields`（fields + meta + screening）。
+ */
+function buildParsedFieldsFromMachineResult(item: LockedItem): Record<string, unknown> {
+  const result = item.result_json
+  const candidate = result?.candidate ?? item.machine_result?.candidate ?? null
+  const pageOf = (value: unknown): number | null => (typeof value === 'number' ? value : null)
+
+  const single = (
+    field: { value?: string, quote?: string, page?: number } | null | undefined,
+    reason: string,
+  ): ParsedField => {
     const value = typeof field?.value === 'string' ? field.value.trim() : ''
     if (value === '') {
       return { state: 'absent', value: null, reason: 'not_in_material', provenance: 'model_read', evidence: [] }
     }
     return {
-      state: 'present', value, reason, provenance: 'model_read',
-      evidence: [{ page: null, bbox: null, text: value }],
+      state: 'present',
+      value,
+      reason,
+      provenance: 'model_read',
+      evidence: [{
+        page: pageOf(field?.page),
+        bbox: null,
+        text: typeof field?.quote === 'string' && field.quote !== '' ? field.quote : value,
+      }],
     }
   }
+
+  const list = (
+    entries: readonly { summary?: string, quote?: string, page?: number }[] | undefined,
+    reason: string,
+  ): ParsedField => {
+    const kept = (entries ?? []).filter((entry) => typeof entry?.summary === 'string' && entry.summary.trim() !== '')
+    if (kept.length === 0) {
+      return { state: 'absent', value: null, reason: 'not_in_material', provenance: 'model_read', evidence: [] }
+    }
+    return {
+      state: 'present',
+      value: kept.map((entry) => entry.summary!.trim()).join('\n'),
+      reason,
+      provenance: 'model_read',
+      evidence: kept.map((entry) => ({
+        page: pageOf(entry.page),
+        bbox: null,
+        text: typeof entry.quote === 'string' && entry.quote !== '' ? entry.quote : entry.summary!.trim(),
+      })),
+    }
+  }
+
+  const pages = Array.isArray(result?.pages) ? result!.pages! : []
   return {
-    meta: { pages: 1, backend: 'minimal-pipeline', reader_version: '2.0.0' },
+    meta: {
+      pages: typeof result?.page_count === 'number' ? result.page_count : Math.max(pages.length, 1),
+      backend: 'minimal-pipeline',
+      reader_version: '2.0.0',
+      media_type: typeof result?.media_type === 'string' ? result.media_type : 'application/pdf',
+    },
     fields: {
-      name: entry(candidate?.name, 'read_by_vision_fallback'),
-      phone: entry(candidate?.phone, 'read_by_vision_fallback'),
-      email: entry(candidate?.email, 'read_by_vision_fallback'),
-      work_experience: { state: 'unreadable', value: null, reason: 'not_read_by_pipeline',
-        provenance: 'model_read', evidence: [] },
-      education: { state: 'unreadable', value: null, reason: 'not_read_by_pipeline',
-        provenance: 'model_read', evidence: [] },
+      name: single(candidate?.name, 'read_by_vision_fallback'),
+      phone: single(candidate?.phone, 'read_by_vision_fallback'),
+      email: single(candidate?.email, 'read_by_vision_fallback'),
+      work_experience: list(candidate?.work_experience, 'read_by_vision_fallback'),
+      education: list(candidate?.education, 'read_by_vision_fallback'),
+      skills: list(candidate?.skills, 'read_by_vision_fallback'),
     },
     screening: {
       identity_merge_eligible: [],
