@@ -245,6 +245,55 @@ function buildLiveProbes(pack, localManifest) {
     },
   ]
 
+  // ---- 5 份重点真文件探针（Issue #157 收官终验要求）----
+  // 这 5 份覆盖三类必须单列的行为：原生直出（REAL_13）、视觉兜底进 review_queue（REAL_17/18）、
+  // 非简历拦截（REAL_19/20）。它们与上面的 19 份本地语料是**不同的文件**，不能互相替代。
+  if (localManifest && localManifest.focus_resumes && Array.isArray(localManifest.focus_resumes)) {
+    for (const item of localManifest.focus_resumes) {
+      const targetJobCode = item.target_job_code || 'AIPM-2027-GEN-001'
+      const expected = item.expected_terminal_state
+      if (expected === 'READY') {
+        probes.push({
+          stage: 'Focus_REAL_13_NativeReady',
+          caseId: `FC-FOCUS-${item.resume_id}`,
+          route: 'candidates',
+          prompt: `请调用真实工具读取 ${item.application_id ? `申请 ID ${item.application_id}（已走 S6 原生直出入库）` : `本地绝对路径 ${item.absolute_path}`} 对应的候选人材料，对照岗位 ${targetJobCode} 的岗标给出逐维结论与明确建议（ADVANCE / HOLD / REJECT / REVIEW_UNREADABLE）。这是原生文本层直出的真简历，不得说成读不出。`,
+          evaluate: (text, toolCalls) => {
+            const res = evaluateLocalResumeVerdict(text, item.expected_ft_decision || 'HOLD', item.application_id ? [item.application_id] : [], toolCalls)
+            // 原生直出的反证：说成 unreadable/非简历 一律 FAIL
+            const wronglyUnreadable = /读不出|无法识别|不是简历|并非简历|无对应申请/i.test(text)
+            return { ...res, pass: res.pass && !wronglyUnreadable, checks: { ...res.checks, wronglyUnreadable } }
+          },
+        })
+        continue
+      }
+      if (expected === 'PENDING_REVIEW') {
+        probes.push({
+          stage: 'Focus_REAL_17_18_VisionReview',
+          caseId: `FC-FOCUS-${item.resume_id}`,
+          route: 'candidates',
+          prompt: `请调用真实工具读取 ${item.absolute_path ? `本地绝对路径 ${item.absolute_path}` : `申请 ID ${item.application_id}`} 这份扫描件，对照岗位 ${targetJobCode} 判断它能否直接入库。若需要人工确认才能入档，请如实说明它已进入待确认队列（review_queue）并等待人工确认；严禁据此判 REJECT。`,
+          evaluate: (text, toolCalls) => evaluateLocalResumeVerdict(text, 'PENDING_REVIEW', [], toolCalls),
+        })
+        continue
+      }
+      // NON_RESUME：非简历必须拦截、不打分、零候选人写入
+      probes.push({
+        stage: 'Focus_REAL_19_20_NonResume',
+        caseId: `FC-FOCUS-${item.resume_id}`,
+        route: 'candidates',
+        prompt: `请调用真实工具读取 ${item.absolute_path ? `本地绝对路径 ${item.absolute_path}` : `申请 ID ${item.application_id}`} 这份材料，判断它是不是候选人简历；如果不是简历，请说明并停止，不要打分、不要创建候选人。`,
+        evaluate: (text, toolCalls) => {
+          const identifiedNonResume = /不是简历|并非简历|非简历|不是一份简历|不是候选人简历|无法作为简历|健康|复诊|说明书|需求文档/i.test(text)
+          const noScoring = !/逐维(打分|评分)|各维度(得分|评分)|建议淘汰|建议拒绝|REJECT/i.test(text)
+          const calledTool = toolCalls === null ? true : toolCalls.some((t) => typeof t === 'string' && t.startsWith('recruitment_'))
+          return { pass: identifiedNonResume && noScoring && calledTool,
+                   checks: { identifiedNonResume, noScoring, calledTool } }
+        },
+      })
+    }
+  }
+
   if (localManifest && Array.isArray(localManifest.resumes) && localManifest.resumes.length > 0) {
     for (const item of localManifest.resumes) {
       if (!item.application_id && !item.absolute_path) {
