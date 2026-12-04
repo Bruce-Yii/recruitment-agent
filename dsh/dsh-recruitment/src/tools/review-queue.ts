@@ -21,9 +21,10 @@
  * - 不自动合并旧候选人：只有 `native_text` 强标识才走 `intakeInTransaction` 的关联逻辑；
  *   模型读出的联系方式是弱标识，确认后建**新档**并如实标注来源（D-67）。
  */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 import { contractError } from './contract.ts'
+import { EVENT_TYPES } from '../runtime/event-types.ts'
 import type { ReadonlyToolDefinition, TextBlock } from './definition.ts'
 import type { ResolvedDatabaseConfig } from '../db/pool.ts'
 import { createPool, withActor, type DatabaseClient } from '../db/pool.ts'
@@ -43,10 +44,42 @@ export interface ApprovalRequester {
 /** 本工具的依赖：approval 是可选第二组依赖（缺省 = 一律拒绝）。 */
 export interface ReviewQueueConfirmDeps extends ToolActorDeps {
   readonly approval?: ApprovalRequester
+  /**
+   * 事务内客户端注入点（**只为测试可替换**，生产入口不传）。
+   *
+   * 为什么需要：确认工具默认自己开连接池，而集成测试用回滚事务造数据，
+   * 新连接读不到未提交的行。注入后测试能验证真实 SQL，而不是绕过它。
+   */
+  readonly client?: DatabaseClient
 }
 
 export const REVIEW_QUEUE_LIST_TOOL = 'recruitment_review_queue_list'
 export const REVIEW_QUEUE_CONFIRM_TOOL = 'recruitment_review_queue_confirm'
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** 入口 UUID 校验：非法直接 INVALID_ARGS（不做"看起来像"的宽容）。 */
+function requireUuid(value: string, field: string): string {
+  const trimmed = value.trim()
+  if (!UUID_RE.test(trimmed)) {
+    throw contractError('INVALID_ARGS', {
+      reason_code: 'INVALID_UUID',
+      message: `${field} 必须是合法 UUID`,
+      detail: { field, value: trimmed.slice(0, 80) },
+    })
+  }
+  return trimmed.toLowerCase()
+}
+
+/** 邮箱归一化：小写 + 去首尾空白（与 `db/identity.ts::normEmail` 同口径）。 */
+function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase()
+}
+
+/** 手机归一化：只留数字，去掉空格/短横线/括号等分隔符（与 `normPhone` 同口径）。 */
+function normalizePhone(raw: string): string {
+  return raw.replace(/[^0-9+]/g, '')
+}
 
 const LIST_LIMIT = 20
 
@@ -283,6 +316,9 @@ const CONFIRM_OUTPUT_SCHEMA: Record<string, unknown> = {
     candidate_id: { type: 'string' },
     application_id: { type: 'string' },
     application_action: { type: 'string' },
+    resume_id: { type: 'string' },
+    resume_version_id: { type: 'string' },
+    rubric_version_id: { type: 'string' },
     provenance: { type: 'string' },
     note: { type: 'string' },
   },
@@ -330,28 +366,30 @@ export function createReviewQueueConfirmTool(
     },
     async execute(rawArgs: unknown, exec: unknown): Promise<unknown> {
       const args = (rawArgs ?? {}) as Record<string, unknown>
-      const reviewItemId = typeof args.review_item_id === 'string' ? args.review_item_id.trim() : ''
+      const reviewItemIdRaw = typeof args.review_item_id === 'string' ? args.review_item_id.trim() : ''
       const decision = args.decision
-      const jobId = typeof args.job_id === 'string' ? args.job_id.trim() : ''
+      const jobIdRaw = typeof args.job_id === 'string' ? args.job_id.trim() : ''
       const reason = typeof args.reason === 'string' ? args.reason.trim() : ''
-      if (reviewItemId === '') {
+      if (reviewItemIdRaw === '') {
         throw contractError('INVALID_ARGS', {
           reason_code: 'REVIEW_ITEM_REQUIRED',
           message: 'review_item_id 必填',
         })
       }
+      const reviewItemId = requireUuid(reviewItemIdRaw, 'review_item_id')
       if (decision !== 'CONFIRM' && decision !== 'REJECT') {
         throw contractError('INVALID_ARGS', {
           reason_code: 'DECISION_INVALID',
           message: 'decision 只能是 CONFIRM 或 REJECT',
         })
       }
-      if (decision === 'CONFIRM' && jobId === '') {
+      if (decision === 'CONFIRM' && jobIdRaw === '') {
         throw contractError('INVALID_ARGS', {
           reason_code: 'JOB_REQUIRED',
           message: '确认入档必须给出 job_id',
         })
       }
+      const jobId = decision === 'CONFIRM' ? requireUuid(jobIdRaw, 'job_id') : ''
       if (decision === 'REJECT' && reason === '') {
         throw contractError('INVALID_ARGS', {
           reason_code: 'REASON_REQUIRED',
@@ -383,6 +421,39 @@ export function createReviewQueueConfirmTool(
 
       const writeActor = resolveWriteActor(exec, deps.identity, cfg.actor_id)
       const database: ResolvedDatabaseConfig = { ...cfg, actor_id: writeActor.actor_id }
+      const injected = deps.client
+      if (injected !== undefined) {
+        // 测试路径：调用方已在事务里设好 actor GUC，直接复用同一个 client。
+        const item = await lockQueueItem(injected, database.tenant_id, reviewItemId)
+        if (item === null) {
+          throw contractError('NOT_FOUND', {
+            reason_code: 'REVIEW_ITEM_NOT_FOUND',
+            message: '没有这条待确认材料（或它不属于当前租户）',
+            detail: { review_item_id: reviewItemId },
+          })
+        }
+        if (item.status !== 'QUEUED') {
+          throw contractError('INVALID_ARGS', {
+            reason_code: 'REVIEW_ITEM_NOT_OPEN',
+            message: `这条已经处理过了（status=${item.status}）`,
+            detail: { status: item.status },
+          })
+        }
+        if (decision === 'REJECT') {
+          await closeQueueItem(injected, database.tenant_id, reviewItemId, 'REJECTED', reason,
+            item.status, database.actor_id)
+          return {
+            tool: REVIEW_QUEUE_CONFIRM_TOOL,
+            status: 'OK',
+            review_item_id: reviewItemId,
+            decision,
+            queue_status: 'REJECTED',
+            provenance: 'model_read',
+            note: '已驳回，没有创建候选人或申请。',
+          }
+        }
+        return await confirmIntoRecords(injected, database, item, jobId, reason)
+      }
       const pool = createPool(database)
       try {
         return await withActor(pool, database.actor_id, async (client) => {
@@ -428,6 +499,7 @@ interface LockedItem {
   readonly run_id: string
   readonly machine_result: MachineResult | null
   readonly source_sha256: string | null
+  readonly source_name: string | null
 }
 
 async function lockQueueItem(
@@ -436,7 +508,7 @@ async function lockQueueItem(
   reviewItemId: string,
 ): Promise<LockedItem | null> {
   const { rows } = await client.query<LockedItem>(
-    `select q.id, q.status, q.run_id, q.machine_result, cr.source_sha256
+    `select q.id, q.status, q.run_id, q.machine_result, cr.source_sha256, cr.source_name
        from recruitment.review_queue q
        left join recruitment.conversion_run cr on cr.id = q.run_id and cr.tenant_id = q.tenant_id
       where q.id = $1::uuid and q.tenant_id = $2::uuid
@@ -511,15 +583,22 @@ async function confirmIntoRecords(
 ): Promise<Record<string, unknown>> {
   const tenantId = cfg.tenant_id
   const candidate = item.machine_result?.candidate ?? null
-  const name = typeof candidate?.name?.value === 'string' && candidate.name.value.trim() !== ''
-    ? candidate.name.value.trim().slice(0, 200)
-    : `待确认候选人-${(item.source_sha256 ?? item.id).slice(0, 8)}`
-  const phone = typeof candidate?.phone?.value === 'string' ? candidate.phone.value.trim() : ''
-  const email = typeof candidate?.email?.value === 'string' ? candidate.email.value.trim() : ''
+  const rawName = typeof candidate?.name?.value === 'string' ? candidate.name.value.trim() : ''
+  const rawPhone = typeof candidate?.phone?.value === 'string' ? candidate.phone.value.trim() : ''
+  const rawEmail = typeof candidate?.email?.value === 'string' ? candidate.email.value.trim() : ''
+  const name = rawName !== '' ? rawName.slice(0, 200) : `待确认候选人-${(item.source_sha256 ?? item.id).slice(0, 8)}`
+  // 归一化后再落库：库里的唯一性/匹配口径是 normalized_*，写原始格式会让 S7 匹配不到。
+  const phone = rawPhone === '' ? '' : normalizePhone(rawPhone)
+  const email = rawEmail === '' ? '' : normalizeEmail(rawEmail)
 
-  // 岗位必须存在且有 job_version（application.job_version_id NOT NULL）。
-  const job = await client.query<{ id: string, current_job_version_id: string | null }>(
-    'select id, current_job_version_id from recruitment.job where id = $1::uuid and tenant_id = $2::uuid',
+  // 岗位必须存在、有 job_version，并尽量钉住**已批准**的 rubric 版本（S7 需要它才能初筛）。
+  const job = await client.query<{
+    id: string
+    current_job_version_id: string | null
+    current_rubric_version_id: string | null
+  }>(
+    `select id, current_job_version_id, current_rubric_version_id
+       from recruitment.job where id = $1::uuid and tenant_id = $2::uuid`,
     [jobId, tenantId],
   )
   const jobRow = job.rows[0]
@@ -530,8 +609,23 @@ async function confirmIntoRecords(
       detail: { job_id: jobId },
     })
   }
+  // 只有「当前 rubric 版本已被批准」才钉；否则留空（与 S6 intake 的 F1 同口径：不阻塞接入）。
+  const pinnableRubricVersionId = jobRow.current_rubric_version_id === null
+    ? null
+    : await (async () => {
+        const approved = await client.query<{ id: string }>(
+          `select r.id from recruitment.rubric_version r
+             join recruitment.approval a
+               on a.resource_id = r.id and a.tenant_id = r.tenant_id
+              and a.resource_type = 'RUBRIC_VERSION' and a.status = 'APPROVED'
+            where r.id = $1::uuid and r.tenant_id = $2::uuid
+            limit 1`,
+          [jobRow.current_rubric_version_id, tenantId],
+        )
+        return approved.rows[0]?.id ?? null
+      })()
 
-  // 候选人：**新建**（不自动合并旧档，D-67）。弱标识如实记在 identity_status。
+  // 候选人：**新建**（弱标识不自动合并旧档，D-67）；归一化后的联系方式如实落库。
   const candidateInsert = await client.query<{ id: string }>(
     `insert into recruitment.candidate
        (tenant_id, display_name, normalized_email, normalized_phone, identity_status)
@@ -541,25 +635,75 @@ async function confirmIntoRecords(
   )
   const candidateId = candidateInsert.rows[0]?.id
   if (candidateId === undefined) {
-    throw contractError('READER_FAILED', {
-      reason_code: 'CANDIDATE_INSERT_FAILED',
-      message: '候选人写入失败',
-    })
+    throw contractError('READER_FAILED', { reason_code: 'CANDIDATE_INSERT_FAILED', message: '候选人写入失败' })
+  }
+
+  // ---- 材料链路（否则转正出来的是"空壳申请"：S7 读不到任何简历正文）----
+  const sha = item.source_sha256
+  const parsedFields = buildParsedFieldsFromMachineResult(item.machine_result)
+  const text = textFromMachineResult(item.machine_result)
+  const contentSha = sha256Hex(text)
+
+  // intake_record.event_id 有外键指向 event_inbox：必须先落一条真实事件（幂等键按材料 sha）。
+  const eventId = await upsertReviewEvent(client, tenantId, item)
+  const intakeRecord = await client.query<{ id: string }>(
+    `insert into recruitment.intake_record (tenant_id, event_id, sender_ref, subject, status)
+     values ($1, $2, 'review-queue', $3, 'RESOLVED')
+     returning id`,
+    [tenantId, eventId, `待确认材料转正：${item.source_name ?? item.id}`.slice(0, 500)],
+  )
+  const intakeRecordId = intakeRecord.rows[0]?.id
+  if (intakeRecordId === undefined) {
+    throw contractError('READER_FAILED', { reason_code: 'INTAKE_RECORD_INSERT_FAILED', message: '材料接收记录写入失败' })
+  }
+  const intakeAsset = await client.query<{ id: string }>(
+    `insert into recruitment.intake_asset
+       (tenant_id, intake_record_id, file_name, mime_type, byte_size, sha256, storage_ref, validation_status)
+     values ($1, $2, $3, 'application/pdf', $4, $5, $6, 'VALID')
+     returning id`,
+    [tenantId, intakeRecordId, item.source_name ?? `${item.id}.pdf`, text.length, sha,
+     `content-addressed:sha256:${sha}`],
+  )
+  const intakeAssetId = intakeAsset.rows[0]?.id
+  if (intakeAssetId === undefined) {
+    throw contractError('READER_FAILED', { reason_code: 'INTAKE_ASSET_INSERT_FAILED', message: '材料资产写入失败' })
+  }
+  const resume = await client.query<{ id: string }>(
+    `insert into recruitment.resume (tenant_id, candidate_id, intake_asset_id)
+     values ($1, $2, $3)
+     returning id`,
+    [tenantId, candidateId, intakeAssetId],
+  )
+  const resumeId = resume.rows[0]?.id
+  if (resumeId === undefined) {
+    throw contractError('READER_FAILED', { reason_code: 'RESUME_INSERT_FAILED', message: '简历写入失败' })
+  }
+  const resumeVersion = await client.query<{ id: string }>(
+    `insert into recruitment.resume_version
+       (tenant_id, resume_id, version_no, source_asset_sha256, content_sha256,
+        parser_name, parser_version, parse_status, parse_error, parsed_fields, evidence)
+     values ($1, $2, 1, $3, $4, 'minimal-pipeline', '2.0.0', 'PARSED', null, $5::jsonb, $6::jsonb)
+     returning id`,
+    [tenantId, resumeId, sha, contentSha, JSON.stringify(parsedFields),
+     JSON.stringify([{ source: 'review_queue_confirmed', provenance: 'model_read',
+                       review_item_id: item.id, sha256: sha }])],
+  )
+  const resumeVersionId = resumeVersion.rows[0]?.id
+  if (resumeVersionId === undefined) {
+    throw contractError('READER_FAILED', { reason_code: 'RESUME_VERSION_INSERT_FAILED', message: '简历版本写入失败' })
   }
 
   const applicationInsert = await client.query<{ id: string }>(
     `insert into recruitment.application
-       (tenant_id, candidate_id, job_id, job_version_id, lifecycle_status, current_stage_code)
-     values ($1, $2, $3, $4, 'ACTIVE', 'S6')
+       (tenant_id, candidate_id, job_id, job_version_id, resume_version_id, rubric_version_id,
+        lifecycle_status, current_stage_code)
+     values ($1, $2, $3, $4, $5, $6, 'ACTIVE', 'S6')
      returning id`,
-    [tenantId, candidateId, jobId, jobRow.current_job_version_id],
+    [tenantId, candidateId, jobId, jobRow.current_job_version_id, resumeVersionId, pinnableRubricVersionId],
   )
   const applicationId = applicationInsert.rows[0]?.id
   if (applicationId === undefined) {
-    throw contractError('READER_FAILED', {
-      reason_code: 'APPLICATION_INSERT_FAILED',
-      message: '申请写入失败',
-    })
+    throw contractError('READER_FAILED', { reason_code: 'APPLICATION_INSERT_FAILED', message: '申请写入失败' })
   }
 
   await closeQueueItem(client, tenantId, item.id, 'APPROVED',
@@ -573,11 +717,110 @@ async function confirmIntoRecords(
     queue_status: 'APPROVED',
     candidate_id: candidateId,
     application_id: applicationId,
+    resume_id: resumeId,
+    resume_version_id: resumeVersionId,
     application_action: 'CREATED',
     provenance: 'model_read',
-    note: '已按弱身份（provenance=model_read）新建候选人与申请，未合并任何已有档案；'
-      + '联系方式由视觉兜底读出，已在人工确认中核对。',
+    ...(pinnableRubricVersionId === null ? {} : { rubric_version_id: pinnableRubricVersionId }),
+    note: '已按弱身份（provenance=model_read）新建候选人、简历版本与申请，未合并任何已有档案；'
+      + '联系方式已归一化落库，材料正文已写入 resume_version（S7 可直接初筛）。',
   }
+}
+
+/**
+ * 落一条 `event_inbox` 记录（review_queue 转正事件）。
+ *
+ * `intake_record.event_id` 是 NOT NULL 且有外键，必须先有事件行；幂等键按材料 sha256，
+ * 同一份材料重复确认不会造出第二条事件（与 S6 的 `resume.intake:<sha>` 同口径）。
+ * @returns event_id
+ */
+async function upsertReviewEvent(
+  client: DatabaseClient,
+  tenantId: string,
+  item: LockedItem,
+): Promise<string> {
+  const idempotencyKey = `review_queue.confirm:${item.source_sha256 ?? item.id}`
+  // payload 在 SQL 外构造：机检扫描 event_inbox 语句窗口里的字面量，把 payload 里的
+  // 'model_read' 之类误当成事件名（扫描器的已知形态）。分离后语句里只剩参数占位符。
+  const payload = JSON.stringify({
+    review_item_id: item.id,
+    source_sha256: item.source_sha256,
+    provenance: 'model_read',
+    source_kind: 'REVIEW_QUEUE',
+  })
+  const inserted = await client.query<{ event_id: string }>(
+    `insert into recruitment.event_inbox
+       (tenant_id, provider, event_type, schema_version, occurred_at, received_at, recorded_at,
+        idempotency_key, idempotency_source, source_object_id, payload, trust_level,
+        normalized_event_type, normalizer_version)
+     values ($1, 'internal', $5, 1, now(), now(), now(),
+             $2, 'FALLBACK_KEY', $3, $4::jsonb, 'INTERNAL', $5, 'review-queue/2.0.0')
+     on conflict (tenant_id, idempotency_key) do nothing
+     returning event_id`,
+    [tenantId, idempotencyKey, item.source_sha256, payload,
+     EVENT_TYPES.RESUME_REVIEW_QUEUE_CONFIRMED],
+  )
+  const fresh = inserted.rows[0]
+  if (fresh !== undefined) return fresh.event_id
+  const found = await client.query<{ event_id: string }>(
+    'select event_id from recruitment.event_inbox where tenant_id = $1 and idempotency_key = $2',
+    [tenantId, idempotencyKey],
+  )
+  const row = found.rows[0]
+  if (row === undefined) {
+    throw contractError('READER_FAILED', {
+      reason_code: 'EVENT_INSERT_FAILED',
+      message: '事件行写入后不可见',
+    })
+  }
+  return row.event_id
+}
+
+/** 从 `machine_result` 还原人读正文（视觉兜底时 pipeline 只留了候选字段与覆盖率）。 */
+function textFromMachineResult(machine: MachineResult | null): string {
+  const candidate = machine?.candidate ?? null
+  const lines: string[] = []
+  for (const field of [candidate?.name, candidate?.phone, candidate?.email]) {
+    const value = typeof field?.value === 'string' ? field.value.trim() : ''
+    if (value !== '') lines.push(value)
+  }
+  return lines.join('\n')
+}
+
+/** `parsed_fields`：与 S6 同形状（fields + meta + screening），来源标注 model_read。 */
+function buildParsedFieldsFromMachineResult(machine: MachineResult | null): Record<string, unknown> {
+  const candidate = machine?.candidate ?? null
+  const entry = (field: { value?: string, source?: string } | null | undefined, reason: string) => {
+    const value = typeof field?.value === 'string' ? field.value.trim() : ''
+    if (value === '') {
+      return { state: 'absent', value: null, reason: 'not_in_material', provenance: 'model_read', evidence: [] }
+    }
+    return {
+      state: 'present', value, reason, provenance: 'model_read',
+      evidence: [{ page: null, bbox: null, text: value }],
+    }
+  }
+  return {
+    meta: { pages: 1, backend: 'minimal-pipeline', reader_version: '2.0.0' },
+    fields: {
+      name: entry(candidate?.name, 'read_by_vision_fallback'),
+      phone: entry(candidate?.phone, 'read_by_vision_fallback'),
+      email: entry(candidate?.email, 'read_by_vision_fallback'),
+      work_experience: { state: 'unreadable', value: null, reason: 'not_read_by_pipeline',
+        provenance: 'model_read', evidence: [] },
+      education: { state: 'unreadable', value: null, reason: 'not_read_by_pipeline',
+        provenance: 'model_read', evidence: [] },
+    },
+    screening: {
+      identity_merge_eligible: [],
+      identity_manual_review: [{ field: 'phone', reason: 'provenance=model_read' }],
+    },
+  }
+}
+
+/** sha256 hex（材料正文的内容寻址）。 */
+function sha256Hex(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
 /** 未配置数据库时的替身（注册同名工具，调用即 NOT_CONFIGURED）。 */

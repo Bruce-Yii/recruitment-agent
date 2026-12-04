@@ -21,6 +21,10 @@ const CFG = {
   password_env: 'RECRUITMENT_DB_PASSWORD',
 } as unknown as ResolvedDatabaseConfig
 
+/** 合法 UUID（入口现在会做 isUuid 校验，非法值先被 INVALID_UUID 拒掉）。 */
+const ITEM_ID = '11111111-1111-4111-8111-aaaaaaaaaaaa'
+const JOB_ID = '22222222-2222-4222-8222-bbbbbbbbbbbb'
+
 test('两个工具都注册了封闭的 parameters 与 output schema', () => {
   const list = createReviewQueueListTool(CFG)
   const confirm = createReviewQueueConfirmTool(CFG)
@@ -42,7 +46,7 @@ test('两个工具都注册了封闭的 parameters 与 output schema', () => {
 test('确认工具：缺 approval 闸门时 fail-closed（Agent 不得代点）', async () => {
   const tool = createReviewQueueConfirmTool(CFG)
   await assert.rejects(
-    () => tool.execute({ review_item_id: 'x', decision: 'CONFIRM', job_id: 'y' }, {}),
+    () => tool.execute({ review_item_id: ITEM_ID, decision: 'CONFIRM', job_id: JOB_ID }, {}),
     (error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       assert.match(message, /APPROVAL_GATE_MISSING/)
@@ -56,7 +60,7 @@ test('确认工具：人类拒绝时一行都不写（APPROVAL_NOT_GRANTED）', 
     approval: { async request() { return 'denied' } },
   })
   await assert.rejects(
-    () => tool.execute({ review_item_id: 'x', decision: 'CONFIRM', job_id: 'y' }, {}),
+    () => tool.execute({ review_item_id: ITEM_ID, decision: 'CONFIRM', job_id: JOB_ID }, {}),
     (error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       assert.match(message, /APPROVAL_NOT_GRANTED/)
@@ -70,10 +74,10 @@ test('确认工具：参数校验先于任何副作用', async () => {
     approval: { async request() { return 'allowed-once' } },
   })
   const cases: readonly [Record<string, unknown>, RegExp][] = [
-    [{ decision: 'CONFIRM', job_id: 'y' }, /REVIEW_ITEM_REQUIRED/],
-    [{ review_item_id: 'x', decision: 'MAYBE', job_id: 'y' }, /DECISION_INVALID/],
-    [{ review_item_id: 'x', decision: 'CONFIRM' }, /JOB_REQUIRED/],
-    [{ review_item_id: 'x', decision: 'REJECT' }, /REASON_REQUIRED/],
+    [{ decision: 'CONFIRM', job_id: JOB_ID }, /REVIEW_ITEM_REQUIRED/],
+    [{ review_item_id: ITEM_ID, decision: 'MAYBE', job_id: JOB_ID }, /DECISION_INVALID/],
+    [{ review_item_id: ITEM_ID, decision: 'CONFIRM' }, /JOB_REQUIRED/],
+    [{ review_item_id: ITEM_ID, decision: 'REJECT' }, /REASON_REQUIRED/],
   ]
   for (const [args, pattern] of cases) {
     await assert.rejects(

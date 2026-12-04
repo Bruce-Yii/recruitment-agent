@@ -149,6 +149,8 @@ export interface EventTypeDefinition {
 export const EVENT_TYPES = {
   /** S6 材料到达：`recruitment_application_intake` 写的第一条内部事件。 */
   RESUME_INTAKE_RECEIVED: 'resume.intake.received',
+  /** HR 确认待确认材料转正：`recruitment_review_queue_confirm` 写的内部事件。 */
+  RESUME_REVIEW_QUEUE_CONFIRMED: 'resume.review_queue.confirmed',
   /** S10 面评提交：`recruitment_scorecard_submit` 写的内部事件。 */
   SCORECARD_SUBMIT: 'scorecard.submit',
   /** 人工决策落库：`recruitment_decision_record` 写的审计事件。 */
@@ -240,6 +242,22 @@ const ROW_GUARD_IGNORED_REASON =
 
 /** 工具 / 领域写路径发射的事件（名字逐字，登记后由机检保证发射方引用）。 */
 const WRITER_EVENTS: readonly EventTypeDefinition[] = [
+  {
+    type: 'resume.review_queue.confirmed',
+    constKey: 'RESUME_REVIEW_QUEUE_CONFIRMED',
+    producer: {
+      kind: 'TOOL',
+      file: 'src/tools/review-queue.ts',
+      detail: 'upsertReviewEvent()（工具 recruitment_review_queue_confirm：HR 确认待确认材料转正）',
+    },
+    // 不进待路由队列：转正时材料已经解析完成（resume_version 由同一事务写入），
+    // 再排一次 RESUME_PARSE 会让同一份材料被解析两遍。
+    normalizerVersion: 'review-queue/2.0.0',
+    routing: {
+      kind: 'IGNORED',
+      reason: '转正即已落 resume_version（parse_status=PARSED），无需再触发解析任务。',
+    },
+  },
   {
     type: EVENT_TYPES.RESUME_INTAKE_RECEIVED,
     constKey: 'RESUME_INTAKE_RECEIVED',
