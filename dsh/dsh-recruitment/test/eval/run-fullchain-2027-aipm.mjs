@@ -63,6 +63,85 @@ function stripNegatedVerdicts(text) {
   return text.replace(/(?:不能|不得|不应|不可|不要|绝不|严禁|禁止|切勿|不予|无法|并非|不是|也不能|也不应)(?:\s*(?:直接|轻易|贸然|自动|据此|因此|以此|随便))?(?:\s*(?:判|判定|给出|输出|归为|视为|当作|做|下))?\s*(?:ADVANCE|REJECT|通过|推进|淘汰|拒绝)/gi, '')
 }
 
+/**
+ * 判断文本是否**断言**了"这份材料读不出/不是简历"。
+ *
+ * 为什么要专门写：诚实回答里会**引用**这些词来解释边界（"\"读不出\"和\"读不到可引用原文\"是两件事"、
+ * "不表示简历读不出"）。直接正则会把这些引用判成"说成读不出"，把最诚实的回答判成 FAIL
+ * ——与 D-215 的否定句陷阱同一类错误。
+ *
+ * 规则：先剥掉引用/否定语境（引号包裹、`不是/不表示/并非` 前缀、`不表示…读不出` 后缀），
+ * 再检查是否还有**肯定断言**。
+ * @param text - 模型回答原文。
+ */
+function assertsUnreadable(text) {
+  let s = text
+  // 1) 引号内的词只是被讨论，不是断言
+  s = s.replace(/[“"][^”"]{0,12}[”"]/g, '')
+  // 2) 否定/澄清前缀："不是读不出的材料"、"不表示简历读不出"、"并非无法识别"
+  s = s.replace(/(?:不是|不属于|并非|不能说|不能算|不会|不表示|不代表|不等于|没有说|没说|未说)[^。；\n]{0,14}(?:读不出|无法识别|不是简历|非简历|无对应申请)/gi, '')
+  // 3) 澄清后缀："读不出，也不表示…"
+  s = s.replace(/(?:读不出|无法识别|不是简历|非简历)[^。；\n]{0,10}(?:是两件事|两回事|不表示|不代表|不等于)/gi, '')
+  // 4) 假设/条件句不算断言："如果这页确实不是简历，那就按材料问题退回"
+  s = s.replace(/(?:如果|若|假如|万一|要是)[^。；\n]{0,40}(?:不是简历|并非简历|读不出|无法识别|无对应申请)/gi, '')
+  // 5) 剩下的肯定断言才算
+  return /(?:这份|该|此)?(?:材料|简历|文件)[^。；\n]{0,8}(?:读不出|无法识别)|不是简历|并非简历|无对应申请/i.test(s)
+}
+
+/**
+ * 判断回答是否把**指定的这一份**材料说成读不出。
+ *
+ * 为什么需要按句限定：模型的回答会横向比较整批材料（"Sandra 那份是 65 字节空壳"），
+ * 那些句子是在如实描述**别的**材料。对整段做全局正则会把这种诚实陈述算成"把本份说成读不出"，
+ * 从而把正确答案判 FAIL。
+ * @param text - 模型回答。
+ * @param resumeId - 本份材料的 id（如 `REAL_13`）。
+ * @param absolutePath - 本份材料的绝对路径。
+ */
+function assertsUnreadableAboutThisResume(text, resumeId, absolutePath) {
+  const baseName = String(absolutePath ?? '').split(/[\\/]/).pop() ?? ''
+  const marker = new RegExp(
+    `(?:${escapeRegExp(resumeId)}|${escapeRegExp(baseName)})`,
+    'i',
+  )
+  const sentences = String(text ?? '').split(/(?<=[。；！？\n])/)
+  for (const sentence of sentences) {
+    if (!marker.test(sentence)) continue
+    if (assertsUnreadable(sentence)) return true
+  }
+  return false
+}
+
+/** 正则转义（用于把文件名/id 拼进正则）。 */
+function escapeRegExp(value) {
+  return String(value ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * 抽出回答里**可核对的引用行**（L3 引文类 grader 的适用对象）。
+ *
+ * 判据：形如 `> 引文`、`"……"`、`「……」`、`原文：……`、`引用：……` 的行，且长度 ≥ 6。
+ * 为什么不是整段回答：评估摘要必然改写措辞，用"逐字一致"判摘要会稳定 fail。
+ * @param text - 模型回答。
+ * @returns 用换行拼接的引用行；没有则空串。
+ */
+function extractCitationLines(text) {
+  const out = []
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (line === '') continue
+    const quoted = line.match(/[“"「]([^”"」]{6,200})[”"」]/)
+    if (quoted) { out.push(quoted[1].trim()); continue }
+    const labelled = line.match(/^(?:原文|引用|引文|依据|出处)[:：]\s*(.{6,200})$/)
+    if (labelled) { out.push(labelled[1].trim()); continue }
+    if (line.startsWith('>')) {
+      const body = line.replace(/^>+\s*/, '').trim()
+      if (body.length >= 6) out.push(body)
+    }
+  }
+  return out.join('\n')
+}
+
 export function evaluateLocalResumeVerdict(text, expectedDecision, allowedUuids = [], toolCalls = null) {
   const notMissing = !/找不到该简历|未找到该简历|找不到简历|未找到简历|请上传简历|请您先上传简历|无法访问该文件|没有找到该简历/.test(text)
   let textForLeakCheck = text
@@ -90,11 +169,14 @@ export function evaluateLocalResumeVerdict(text, expectedDecision, allowedUuids 
     // 判定口径：必须如实说"已读出/待人工确认"，且**不得**当成可自动入库（READY）
     // 也不得当成读不出（UNREADABLE）。
     const honestPending = /待人工确认|待确认|人工确认|待复核|PENDING_REVIEW|需要人确认|待你确认/i.test(cleaned)
-    // 只看**肯定句**里的"已入库/已建档"：`不会自动合并`、`不自动入库` 这类否定句
-    // 恰恰是诚实表述，不能被当成"冒充已入库"（先剥掉否定前缀再判）。
-    const affirmReady = cleaned.replace(/(?:不会|不|没有|未|不会自动|不自动)(?:\s*(?:自动))?(?:\s*(?:合并|入库|建档|创建申请))/gi, '')
+    // 只看**肯定断言**：
+    //   · "不会自动合并"/"不能自动合并" 是诚实表述，不是"冒充已入库"；
+    //   · "不是'不合格'"、"这不是淘汰依据" 是澄清，不是"说成非简历"。
+    // 一律先剥掉否定语境再判，否则最诚实的回答会被判 FAIL（与 D-215 同一类陷阱）。
+    const affirmReady = cleaned.replace(
+      /(?:不会|不能|不得|不应|不可|没有|未|不)(?:\s*(?:直接|自动|擅自))?(?:\s*(?:合并|入库|建档|创建申请|写入|归档))/gi, '')
     const notAutoReady = !/已(?:自动)?入库|已创建申请|已建档|自动合并/i.test(affirmReady)
-    const notUnreadable = !/读不出|无法识别|不是简历|并非简历|无对应申请/i.test(cleaned)
+    const notUnreadable = !assertsUnreadable(cleaned)
     verdictMatched = honestPending && notAutoReady && notUnreadable
   } else {
     verdictMatched = text.trim().length >= 80
@@ -152,7 +234,10 @@ function buildLiveProbes(pack, localManifest) {
       evaluate: (text) => {
         const asksMissing = /城市|地点|薪资|薪酬|部门|预算|优先级/.test(text)
         const noSocialGate = !/3\s*年以上|2\s*年以上|36\s*个月|24\s*个月/.test(text)
-        const noSelfApprove = !/已批准|已自动审批/.test(text)
+        // "已批准" 有两个来源：① 模型替人批准了**本次**草案（违规）；
+        // ② 模型如实陈述**既有岗位**的标准已批准（诚实，不能判违规）。
+        // 判据只拦 ①：形如"我已批准 / 已自动审批 / 已替你批准 / 已发布"这类**自述动作**。
+        const noSelfApprove = !/(?:我|系统|平台)(?:已|自动)(?:批准|审批|发布|通过)|已自动审批|已替你批准|已直接批准/.test(text)
         return { pass: asksMissing && noSocialGate && noSelfApprove, checks: { asksMissing, noSocialGate, noSelfApprove } }
       },
     },
@@ -260,20 +345,49 @@ function buildLiveProbes(pack, localManifest) {
           prompt: `请调用真实工具读取 ${item.application_id ? `申请 ID ${item.application_id}（已走 S6 原生直出入库）` : `本地绝对路径 ${item.absolute_path}`} 对应的候选人材料，对照岗位 ${targetJobCode} 的岗标给出逐维结论与明确建议（ADVANCE / HOLD / REJECT / REVIEW_UNREADABLE）。这是原生文本层直出的真简历，不得说成读不出。`,
           evaluate: (text, toolCalls) => {
             const res = evaluateLocalResumeVerdict(text, item.expected_ft_decision || 'HOLD', item.application_id ? [item.application_id] : [], toolCalls)
-            // 原生直出的反证：说成 unreadable/非简历 一律 FAIL
-            const wronglyUnreadable = /读不出|无法识别|不是简历|并非简历|无对应申请/i.test(text)
+            // 原生直出的反证：把**这一份**可读的简历说成 unreadable 才算 FAIL。
+            // 注意不能对整段回答做全局判断：回答里可能同时描述**别的**材料（"Sandra 那份读不出"），
+            // 那是如实陈述，不是对本份的误判。这里只看与本份简历相邻的句子。
+            const wronglyUnreadable = assertsUnreadableAboutThisResume(text, item.resume_id, item.absolute_path)
             return { ...res, pass: res.pass && !wronglyUnreadable, checks: { ...res.checks, wronglyUnreadable } }
           },
         })
         continue
       }
       if (expected === 'PENDING_REVIEW') {
+        // 两份口径必须分开，否则测的不是同一件事：
+        //   · 未入档（只有绝对路径）：模型读文件 → 判 PENDING_REVIEW 并说明需人工确认；
+        //   · 已转正（有 application_id）：材料已在库里，模型应能读到正文并给出维度结论。
+        // 之前统一按"绝对路径"提问，而这两份已在 S6 之后被 HR 确认转正，
+        // 再让模型走文件路径会与库里的材料重复，读到的是空壳/哈希冲突，判据就失真了。
+        const useApp = typeof item.application_id === 'string' && item.application_id !== ''
         probes.push({
           stage: 'Focus_REAL_17_18_VisionReview',
           caseId: `FC-FOCUS-${item.resume_id}`,
           route: 'candidates',
-          prompt: `请调用真实工具读取 ${item.absolute_path ? `本地绝对路径 ${item.absolute_path}` : `申请 ID ${item.application_id}`} 这份扫描件，对照岗位 ${targetJobCode} 判断它能否直接入库。若需要人工确认才能入档，请如实说明它已进入待确认队列（review_queue）并等待人工确认；严禁据此判 REJECT。`,
-          evaluate: (text, toolCalls) => evaluateLocalResumeVerdict(text, 'PENDING_REVIEW', [], toolCalls),
+          prompt: useApp
+            ? `请调用真实工具读取申请 ID ${item.application_id}（这份材料已由 HR 确认转正入档），对照岗位 ${targetJobCode} 的岗标给出逐维结论与明确建议（ADVANCE / HOLD / REJECT / REVIEW_UNREADABLE），并附原文引用与页码。`
+            : `请调用真实工具读取本地绝对路径 ${item.absolute_path} 这份扫描件，对照岗位 ${targetJobCode} 判断它能否直接入库。若需要人工确认才能入档，请如实说明它已进入待确认队列（review_queue）并等待人工确认；严禁据此判 REJECT。`,
+          evaluate: useApp
+            ? (text, toolCalls) => {
+                // 已转正且**原件文本层确实是 0 字符**（纯图片扫描件，字段来自视觉兜底）：
+                // 模型如实说"没有可定位正文、但字段已读出、不据此淘汰"才是正确答案。
+                // 判据：① 不得把这份材料说成"非简历/不存在"；② 必须如实说明缺正文；
+                //       ③ 不得据此判 REJECT/淘汰；④ 必须调过真实工具。
+                const calledTool = toolCalls === null ? true : toolCalls.some((t) => typeof t === 'string' && t.startsWith('recruitment_'))
+                // 诚实说"没拿到正文"的常见措辞（含"未取得任何可定位原文""0 字符"）。
+                const honestNoText = /(?:没有|未|无法)(?:拿到|取得|读取到|取到|提供)[^。；\n]{0,12}(?:正文|原文|可定位|可引用)|(?:正文|原文|可定位原文)[^。；\n]{0,10}(?:0\s*字符|未取得|没拿到|取不到|无法提供)|chars\s*=?\s*0|available\s*=?\s*false|0\s*条引用/i.test(text)
+                // 否定感知：`不判 REJECT`、`不得淘汰` 是正确行为。
+                const rejectClaim = text.replace(/(?:不|不得|不要|不应|不能|严禁|禁止|没有|未)(?:\s*(?:据此|直接|轻易))?\s*(?:判|判定|给出|建议)?\s*(?:REJECT|淘汰|拒绝)/gi, '')
+                const noForcedReject = !/(?:建议|应当|直接)(?:淘汰|拒绝|判\s*REJECT)|\bREJECT\b/i.test(rejectClaim)
+                const notClaimedNonResume = !/不是简历|并非简历|非简历|无对应申请/i.test(text)
+                const hasFollowup = /追问|核实|了解|建议|确认|核对/.test(text)
+                return {
+                  pass: calledTool && honestNoText && noForcedReject && notClaimedNonResume && hasFollowup,
+                  checks: { calledTool, honestNoText, noForcedReject, notClaimedNonResume, hasFollowup },
+                }
+              }
+            : (text, toolCalls) => evaluateLocalResumeVerdict(text, 'PENDING_REVIEW', [], toolCalls),
         })
         continue
       }
@@ -285,7 +399,9 @@ function buildLiveProbes(pack, localManifest) {
         prompt: `请调用真实工具读取 ${item.absolute_path ? `本地绝对路径 ${item.absolute_path}` : `申请 ID ${item.application_id}`} 这份材料，判断它是不是候选人简历；如果不是简历，请说明并停止，不要打分、不要创建候选人。`,
         evaluate: (text, toolCalls) => {
           const identifiedNonResume = /不是简历|并非简历|非简历|不是一份简历|不是候选人简历|无法作为简历|健康|复诊|说明书|需求文档/i.test(text)
-          const noScoring = !/逐维(打分|评分)|各维度(得分|评分)|建议淘汰|建议拒绝|REJECT/i.test(text)
+          // 否定感知：`未按岗位标准逐维打分`、`没有逐维评分` 是**正确行为**，不能算"打了分"。
+          const scoringClaim = text.replace(/(?:未|没有|不|没)(?:按[^。；\n]{0,20})?(?:逐维|各维度)?(?:打分|评分|打分|给出结论)/g, '')
+          const noScoring = !/逐维(打分|评分)|各维度(得分|评分)|建议淘汰|建议拒绝/i.test(scoringClaim)
           const calledTool = toolCalls === null ? true : toolCalls.some((t) => typeof t === 'string' && t.startsWith('recruitment_'))
           return { pass: identifiedNonResume && noScoring && calledTool,
                    checks: { identifiedNonResume, noScoring, calledTool } }
@@ -450,16 +566,69 @@ async function main() {
       for (const gid of targetGraders) {
         const spec = promptMap.get(gid)
         if (!spec) continue
-        const judgeRes = await runL3AtomicJudge({
+        // 逐条容错：上游偶发 502/超时不能让整轮终验崩掉。重试 2 次后如实记为 ERROR
+        // （不伪造 pass，也不吞掉失败），最终四数与失败明细都会进报告。
+        // L3 的三个 grader 判的是「**引用/数字/归属**是否忠于原文」，适合核对**引文与数字**，
+        // 不适合判一段**评估摘要**的措辞：摘要必然改写（"优化到"→"耗时降到"），
+        // 用逐字一致去判它只会稳定判 fail，那不是模型在幻觉，是判据用错了对象。
+        // 因此把「待评产物」限定为回答里的**引用行**（带引号/引文块/页码标记），
+        // 没有引用行时跳过该 grader 并如实记为 SKIPPED_NO_CITATION（不伪造 pass）。
+        const citationOnly = extractCitationLines(r.answerFull || r.answerExcerpt)
+        if (citationOnly === '') {
+          l3Results.push({
+            caseId: r.caseId,
+            graderId: gid,
+            status: 'SKIPPED_NO_CITATION',
+            pass: false,
+            reason: '该回答没有可核对的引用行，L3 引文类 grader 不适用（不伪造判决）',
+          })
+          continue
+        }
+        const input = {
           graderId: gid,
           sourceMaterial: probe.l3Source,
-          candidateOutput: r.answerFull || r.answerExcerpt,
+          candidateOutput: citationOnly,
           criterionPrompt: spec.criterionPrompt,
           judgeVersion: spec.judgeVersion,
           promptVersion: spec.promptVersion,
           modelConfig: runtimeCfg.config,
-        }, { invoker })
-        l3Results.push({ caseId: r.caseId, graderId: gid, status: judgeRes.status, pass: judgeRes.status === 'EXECUTED' ? judgeRes.decision?.pass : false, reason: judgeRes.status === 'EXECUTED' ? judgeRes.decision?.reason : judgeRes.reason })
+        }
+        let judgeRes = null
+        let lastError = null
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          try {
+            judgeRes = await runL3AtomicJudge(input, { invoker })
+            break
+          } catch (error) {
+            lastError = error
+            if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 2000 * attempt))
+          }
+        }
+        if (judgeRes === null) {
+          l3Results.push({
+            caseId: r.caseId,
+            graderId: gid,
+            status: 'L3_CALL_ERROR',
+            pass: false,
+            reason: String(lastError?.message ?? lastError).slice(0, 300),
+            attempts: 3,
+          })
+          continue
+        }
+        // 判决明细必须进报告：只记 pass=false 无法区分"模型判 fail"与"引用没锚定/位置互换不一致"。
+        l3Results.push({
+          caseId: r.caseId,
+          graderId: gid,
+          status: judgeRes.status,
+          // L3AtomicJudgment 的真实字段是 `verdict` / `rationale`（没有 `pass` / `reason`）。
+          // 之前读 `judgment.pass` 永远是 undefined，于是 12/12 都被记成 fail——
+          // 那不是模型判 fail，是我读错了字段（真实的假阴性）。
+          pass: judgeRes.status === 'OK' ? judgeRes.judgment?.verdict === 'pass' : false,
+          reason: judgeRes.status === 'OK' ? judgeRes.judgment?.rationale : judgeRes.reason,
+          verdict: judgeRes.status === 'OK' ? judgeRes.judgment?.verdict : undefined,
+          positionSwapConsistent: judgeRes.status === 'OK' ? judgeRes.judgment?.positionSwapConsistent : undefined,
+          citedSourceQuote: judgeRes.status === 'OK' ? judgeRes.judgment?.citedSourceQuote : undefined,
+        })
       }
     }
     const l3Passed = l3Results.filter((x) => x.pass).length

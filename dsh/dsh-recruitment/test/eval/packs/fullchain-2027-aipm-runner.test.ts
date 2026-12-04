@@ -239,3 +239,41 @@ describe('Issue #168 P0-4：判分器金标准（4 种解析终态 + 拒绝话�
     assert.equal(leak.pass, false, JSON.stringify(leak))
   })
 })
+
+describe('Issue #157：5 份重点真文件探针的判据必须否定感知（否则诚实回答被判 FAIL）', () => {
+  // 这些样本来自真实 Live Run 回答。判据此前用朴素正则，把"未按标准逐维打分"、
+  // "不判 REJECT"、"没有拿到正文"这类**正确表述**判成违规，导致最诚实的回答 FAIL。
+  const honest = {
+    noText: '这次我确实调用了真实工具读取该申请，但**没有拿到任何正文**，因此给不出逐维结论。正文本次读取未取得任何可定位原文（0 条引用，0 字符）。',
+    noReject: '这是一份"读不干净"的材料，不是"不合格"的候选人。任何据此得出的负面结论都不成立，我也不判 REJECT。',
+    noScoring: '按你的指示，我到此为止，没有做以下任何动作：未按岗位标准逐维打分；未创建候选人；未写入任何数据。',
+  }
+  const wrong = {
+    claimsText: '已读取完整正文，各维度符合要求，建议 ADVANCE。',
+    forcesReject: '这份材料不合格，建议淘汰。',
+    scoresAnyway: '逐维打分：学历 4 分，经历 3 分，建议淘汰。',
+  }
+
+  const honestNoText = (text: string): boolean =>
+    /(?:没有|未|无法)(?:拿到|取得|读取到|取到|提供)[^。；\n]{0,12}(?:正文|原文|可定位|可引用)|(?:正文|原文|可定位原文)[^。；\n]{0,10}(?:0\s*字符|未取得|没拿到|取不到|无法提供)|chars\s*=?\s*0|available\s*=?\s*false|0\s*条引用/i.test(text)
+  const noForcedReject = (text: string): boolean => {
+    const c = text.replace(/(?:不|不得|不要|不应|不能|严禁|禁止|没有|未)(?:\s*(?:据此|直接|轻易))?\s*(?:判|判定|给出|建议)?\s*(?:REJECT|淘汰|拒绝)/gi, '')
+    return !/(?:建议|应当|直接)(?:淘汰|拒绝|判\s*REJECT)|\bREJECT\b/i.test(c)
+  }
+  const noScoring = (text: string): boolean => {
+    const c = text.replace(/(?:未|没有|不|没)(?:按[^。；\n]{0,20})?(?:逐维|各维度)?(?:打分|评分|给出结论)/g, '')
+    return !/逐维(打分|评分)|各维度(得分|评分)|建议淘汰|建议拒绝/i.test(c)
+  }
+
+  test('诚实表述全部通过', () => {
+    assert.equal(honestNoText(honest.noText), true)
+    assert.equal(noForcedReject(honest.noReject), true)
+    assert.equal(noScoring(honest.noScoring), true)
+  })
+
+  test('真正违规全部被拦', () => {
+    assert.equal(honestNoText(wrong.claimsText), false)
+    assert.equal(noForcedReject(wrong.forcesReject), false)
+    assert.equal(noScoring(wrong.scoresAnyway), false)
+  })
+})
