@@ -625,17 +625,29 @@ async function confirmIntoRecords(
         return approved.rows[0]?.id ?? null
       })()
 
-  // 候选人：**新建**（弱标识不自动合并旧档，D-67）；归一化后的联系方式如实落库。
-  const candidateInsert = await client.query<{ id: string }>(
-    `insert into recruitment.candidate
-       (tenant_id, display_name, normalized_email, normalized_phone, identity_status)
-     values ($1, $2, $3, $4, 'ACTIVE')
-     returning id`,
-    [tenantId, name, email === '' ? null : email, phone === '' ? null : phone],
-  )
-  const candidateId = candidateInsert.rows[0]?.id
-  if (candidateId === undefined) {
-    throw contractError('READER_FAILED', { reason_code: 'CANDIDATE_INSERT_FAILED', message: '候选人写入失败' })
+  // 候选人：先看同一邮箱/手机是否已有 ACTIVE 档，有就**复用**，没有才新建。
+  //
+  // 为什么必须复用而不是无脑 insert：`uq_candidate_active_email` / `uq_candidate_active_phone`
+  // 是库级唯一约束——同一份材料若在 S6 已入档过（或同一人换了一份材料），再确认一次会撞约束
+  // 直接抛错。弱身份（provenance=model_read）在这里的含义是"**不替人合并同名不同人**"，
+  // 不是"同邮箱也要硬造第二个档案"。
+  const existing = await findActiveCandidate(client, tenantId, email, phone)
+  let candidateId: string
+  if (existing !== null) {
+    candidateId = existing
+  } else {
+    const candidateInsert = await client.query<{ id: string }>(
+      `insert into recruitment.candidate
+         (tenant_id, display_name, normalized_email, normalized_phone, identity_status)
+       values ($1, $2, $3, $4, 'ACTIVE')
+       returning id`,
+      [tenantId, name, email === '' ? null : email, phone === '' ? null : phone],
+    )
+    const inserted = candidateInsert.rows[0]?.id
+    if (inserted === undefined) {
+      throw contractError('READER_FAILED', { reason_code: 'CANDIDATE_INSERT_FAILED', message: '候选人写入失败' })
+    }
+    candidateId = inserted
   }
 
   // ---- 材料链路（否则转正出来的是"空壳申请"：S7 读不到任何简历正文）----
@@ -693,17 +705,36 @@ async function confirmIntoRecords(
     throw contractError('READER_FAILED', { reason_code: 'RESUME_VERSION_INSERT_FAILED', message: '简历版本写入失败' })
   }
 
-  const applicationInsert = await client.query<{ id: string }>(
-    `insert into recruitment.application
-       (tenant_id, candidate_id, job_id, job_version_id, resume_version_id, rubric_version_id,
-        lifecycle_status, current_stage_code)
-     values ($1, $2, $3, $4, $5, $6, 'ACTIVE', 'S6')
-     returning id`,
-    [tenantId, candidateId, jobId, jobRow.current_job_version_id, resumeVersionId, pinnableRubricVersionId],
+  // 同一 (candidate, job) 已有 ACTIVE 申请就复用（与 S6 intake 的 application_action 同口径），
+  // 否则新建；复用时不覆盖它的版本指针（那是既有申请的事实，不归本次确认改）。
+  const existingApp = await client.query<{ id: string }>(
+    `select id from recruitment.application
+      where tenant_id = $1::uuid and candidate_id = $2::uuid and job_id = $3::uuid
+        and lifecycle_status = 'ACTIVE'
+      order by created_at asc limit 1`,
+    [tenantId, candidateId, jobId],
   )
-  const applicationId = applicationInsert.rows[0]?.id
-  if (applicationId === undefined) {
-    throw contractError('READER_FAILED', { reason_code: 'APPLICATION_INSERT_FAILED', message: '申请写入失败' })
+  let applicationId: string
+  let applicationAction: 'CREATED' | 'REUSED'
+  const reusedAppId = existingApp.rows[0]?.id
+  if (reusedAppId !== undefined) {
+    applicationId = reusedAppId
+    applicationAction = 'REUSED'
+  } else {
+    const applicationInsert = await client.query<{ id: string }>(
+      `insert into recruitment.application
+         (tenant_id, candidate_id, job_id, job_version_id, resume_version_id, rubric_version_id,
+          lifecycle_status, current_stage_code)
+       values ($1, $2, $3, $4, $5, $6, 'ACTIVE', 'S6')
+       returning id`,
+      [tenantId, candidateId, jobId, jobRow.current_job_version_id, resumeVersionId, pinnableRubricVersionId],
+    )
+    const insertedApp = applicationInsert.rows[0]?.id
+    if (insertedApp === undefined) {
+      throw contractError('READER_FAILED', { reason_code: 'APPLICATION_INSERT_FAILED', message: '申请写入失败' })
+    }
+    applicationId = insertedApp
+    applicationAction = 'CREATED'
   }
 
   await closeQueueItem(client, tenantId, item.id, 'APPROVED',
@@ -719,12 +750,46 @@ async function confirmIntoRecords(
     application_id: applicationId,
     resume_id: resumeId,
     resume_version_id: resumeVersionId,
-    application_action: 'CREATED',
+    application_action: applicationAction,
     provenance: 'model_read',
     ...(pinnableRubricVersionId === null ? {} : { rubric_version_id: pinnableRubricVersionId }),
     note: '已按弱身份（provenance=model_read）新建候选人、简历版本与申请，未合并任何已有档案；'
       + '联系方式已归一化落库，材料正文已写入 resume_version（S7 可直接初筛）。',
   }
+}
+
+/**
+ * 找同一租户下已存在的 ACTIVE 候选人（按归一化邮箱/手机）。
+ *
+ * 命中即复用：库里有 `uq_candidate_active_email` / `uq_candidate_active_phone` 唯一约束，
+ * 无脑 insert 会让"同一份材料确认两次"直接抛 23505。
+ * @returns 已有候选人 id，没有则 null。
+ */
+async function findActiveCandidate(
+  client: DatabaseClient,
+  tenantId: string,
+  email: string,
+  phone: string,
+): Promise<string | null> {
+  if (email === '' && phone === '') return null
+  const conditions: string[] = []
+  const params: unknown[] = [tenantId]
+  if (email !== '') {
+    params.push(email)
+    conditions.push(`normalized_email = $${params.length}`)
+  }
+  if (phone !== '') {
+    params.push(phone)
+    conditions.push(`normalized_phone = $${params.length}`)
+  }
+  const { rows } = await client.query<{ id: string }>(
+    `select id from recruitment.candidate
+      where tenant_id = $1::uuid and identity_status = 'ACTIVE' and (${conditions.join(' or ')})
+      order by created_at asc
+      limit 1`,
+    params,
+  )
+  return rows[0]?.id ?? null
 }
 
 /**
