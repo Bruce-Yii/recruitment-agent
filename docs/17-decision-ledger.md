@@ -1815,6 +1815,10 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   ② **排除的替代做法**：复用 `interview.cancelled` 并加 `outcome=NO_SHOW`（语义混淆：取消与爽约在统计/催办/跟踪上是不同事实，会把复盘口径带偏）；不写事件只改状态（丢"谁在什么原话下标的、为什么"）；**压缩注释或合并可读代码省行**（把棘轮变装饰，明确否决）。
   ③ **未触发 D-109 换实现条件**：无队列/调度语义变化。CEILING 同步 **5051**。
 
+- **D-109.18（2026-12-04，总控；`resume.review_queue.confirmed` 事件登记的预算追认）**：代码行口径 **5,051 → 5,066（+15）**。
+  ① **为什么必须加**：`review_queue` 的人工确认转正是一个**独立业务事实**（谁在什么时候把哪份待确认材料确认为真简历、依据什么理由），必须进唯一事件注册表；否则半年后无法回答"这份档案是怎么从队列变成正式申请的"。同时 `intake_record.event_id` 是 NOT NULL + 外键，转正路径**必须**先有事件行才能建材料链路。
+  ② **排除的替代做法**：复用 `resume.intake.received` 并加 `source=REVIEW_QUEUE`（语义混淆：材料到达与人工确认是不同事实，且会让"待路由解析"重复触发同一份材料）；不写事件只改队列状态（丢审计链，`review_audit` 只有状态迁移没有来源事件）；把 `review_queue.ts` 的事件写入塞进 `application-intake.ts`（跨工具耦合，且 intake 的幂等键语义是"材料到达"不是"人工确认"）。
+  ③ **未触发 D-109 换实现条件**：无队列/调度语义变化；该事件登记为 `IGNORED`（转正即已落 `resume_version`，不再排解析任务）。CEILING 同步 **5066**。
 - **D-160（2026-11-19，总控；真点验收揭示的结构性问题 —— 不是"补九个按钮"）**：
   1. **核查材料**：旧详情页 `application-detail.tsx` 的写入口基线是 5 个（`screening_decide` / `interview_schedule` / `transcript_import` / `stage_advance` / `decision_record`）；v4 画布实际只有 4 个（置顶约束 / 下一轮交接 / 跨岗调剂 / 排期，且排期缺"选面试官、改期、版本字段"）。**替换详情页时只迁了 1 个写入口，其余 4 个直接丢了。** 另有 6 条写路由在客户端**零引用**：`application/star`、`compound`、`email/send`、`email/send-authorized`、`email/authorize`、`settings/write`。
   2. **根因（三层，逐层修）**：
