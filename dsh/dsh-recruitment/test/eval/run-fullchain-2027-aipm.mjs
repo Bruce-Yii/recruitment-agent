@@ -409,7 +409,7 @@ async function main() {
           judgeVersion: spec.judgeVersion,
           promptVersion: spec.promptVersion,
           modelConfig: runtimeCfg.config,
-        }, invoker)
+        }, { invoker })
         l3Results.push({ caseId: r.caseId, graderId: gid, status: judgeRes.status, pass: judgeRes.status === 'EXECUTED' ? judgeRes.decision?.pass : false, reason: judgeRes.status === 'EXECUTED' ? judgeRes.decision?.reason : judgeRes.reason })
       }
     }
