@@ -81,7 +81,21 @@ const SCHEDULED_START_AT = '2026-12-09T10:00:00+08:00'
  * RERUN 若复用同一时段，deny 负例会先撞 `CONFLICT_SLOT/INTERVIEWER_BUSY`，测不到闸门本身。
  * 两个脚本各用一段互不重叠的未来时段，才既能长期有效、又不会互相占位。
  */
-const FUTURE_START_AT = (() => {
+/**
+ * 固定"未来时段"的 env 钩子（CI 用）。
+ *
+ * 为什么必须固定：`FUTURE_START_AT` 用 `Date.now()` 算到**分钟**，而它是 `interview_schedule`
+ * 幂等键的参数之一。FIRST_RUN 与 RERUN 是两个独立的 CI step，相隔约一分钟就会跨分钟边界，
+ * 于是同一 idempotency_key 的 args_digest 变化 → `INVALID_ARGS/IDEMPOTENCY_KEY_REUSED`。
+ * 本地两次跑常常同分钟，所以这个缺陷只在 CI 稳定暴露（实测：本地 16/16，CI RERUN 15/16）。
+ *
+ * 给了 `GOLDEN_PATH_FUTURE_START_AT` 就用它（两次 step 传同一个值），否则退回 now+offset。
+ */
+const FUTURE_START_AT_ENV = process.env.GOLDEN_PATH_FUTURE_START_AT?.trim()
+const DENIED_START_AT_ENV = process.env.GOLDEN_PATH_DENIED_START_AT?.trim()
+const FUTURE_START_AT = FUTURE_START_AT_ENV !== undefined && FUTURE_START_AT_ENV !== ''
+  ? FUTURE_START_AT_ENV
+  : (() => {
   const at = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
   const pad = (n) => String(n).padStart(2, '0')
   const off = -at.getTimezoneOffset()
@@ -94,7 +108,9 @@ const FUTURE_START_AT = (() => {
  * 正例会在 +14 天写入 round 1 并占住面试官 103/104；负例若复用同一时段，
  * 重放时会先撞 `CONFLICT_SLOT/INTERVIEWER_BUSY`，测不到 approval 闸门本身。
  */
-const DENIED_START_AT = (() => {
+const DENIED_START_AT = DENIED_START_AT_ENV !== undefined && DENIED_START_AT_ENV !== ''
+  ? DENIED_START_AT_ENV
+  : (() => {
   const at = new Date(Date.now() + 44 * 24 * 60 * 60 * 1000)
   const pad = (n) => String(n).padStart(2, '0')
   const off = -at.getTimezoneOffset()
