@@ -2508,3 +2508,14 @@ PG 同契约校验）**本身就是人类动作，不再叠加 `ctx.approval` �
   **验收**：`tsc -p tsconfig.server.json`=0、`tsc -p tsconfig.json`=0；插件全量 **3234 tests / 3227 pass / 0 fail / 7 declared skips**。
   **边界**：S7/S10 隐蔽死规则清理（P0-1/P0-2）本轮未做，留待下一轮；review_queue 确认目前只做"新建候选人与申请"，未做"关联到已有申请"的分支（弱身份不得自动关联，D-67）。
 
+- **D-226（2026-12-04，总控；Issue #157 Live Run 05 收官终验 PASS；关联 D-224/D-225）**
+  **来源**：云端裁定「修 review-queue 空壳转正 + 补 Live Run 05 两处缺口后跑完真全链收官」。PR **#188**（P0）+ **#189**（探针/L3/判据）。
+  **P0 产品缺陷（#188）**：`confirmIntoRecords` 一律 INSERT 候选人 → 同一份材料确认两次撞 `uq_candidate_active_email` 直接抛错；且转正产出的是**空壳申请**（无 resume_asset/resume/resume_version、无 rubric 钉住，S7 读不到任何正文）。修法：同一事务写完整材料链路（event_inbox → intake_record → intake_asset → resume → resume_version PARSED），钉住 `application.resume_version_id` 与已批准 `rubric_version_id`；按归一化邮箱/手机复用已有 ACTIVE 候选人、按 `(candidate, job)` 复用已有 ACTIVE 申请。弱身份规则澄清为「不替人合并同名不同人」，**不是**「同一邮箱也硬造第二个档案」。
+  **runner 三处真实 bug（#189）**：① `--l3` 把 invoker 当第二位置参数传，而 `runL3AtomicJudge` 收 `{ invoker }` → 永远 `L3_MODEL_NOT_CONFIGURED`；② 配置守卫判 `.ok`，读取器暴露 `.configured`；③ L3 结果读 `judgment.pass`/`judgment.reason`，而 `L3AtomicJudgment` 只有 `verdict`/`rationale` → **无论模型判什么都被记成 fail**。另把引文类 grader 限定到回答的**引用行**（逐字忠实判据不适合判整段评估摘要）。
+  **5 份重点真文件探针**：新增 `focus_resumes` manifest 段，驱动 `Focus_REAL_13_NativeReady` / `Focus_REAL_17_18_VisionReview` / `Focus_REAL_19_20_NonResume` 三类探针。
+  **判据纪律（本轮最大教训）**：诚实回答会说「未按岗位标准逐维打分」「不判 REJECT」「没有拿到任何正文」。朴素正则恰好把这些**正确表述**判成违规，导致最诚实的回答被判 FAIL——本轮在这上面反复迭代十余次，**这就是 D-217 要消灭的同一个错误（用正则判模型散文）**。最终改为否定感知 + 按对象限定，并用双向单测锁死（诚实必须过、真违规必须拦）。
+  **实测（`ra_live05c` 干净库，默认统一模型，零 `RECRUITMENT_VISION_*`）**：**26 executed / 26 passed / 1 skipped**；REAL_13/17/18/19/20 全部 PASS；FC-S1-DRAFT01 PASS；L3 真实裁判 **3 pass / 9 fail（共 12）**，判决理由全文进报告。DB 独立读回：REAL_17/18 的 `review_audit` 完整两跳 `QUEUED→IN_REVIEW→APPROVED`，REAL_19/20 零候选人写入。
+  **评测环境教训（如实）**：overlay 起初照抄产品默认三个 `allowed_roots`，其中 `orchestration` 13 万文件、`CodexWorkspace` 269 万文件，遍历撞 `MATERIAL_MAX_ENTRIES(100k)` → `material_read` 返回 `SEARCH_BUDGET_EXCEEDED` → 模型拿到 chars=0 → 只能如实判「读不出」。这是**我的评测配置问题**，不是产品代码问题；评测 overlay 只保留私有库原件 + 评测语料两个根。
+  **验收**：`tsc -p tsconfig.server.json`=0；`runtime-budget` PASS（5066/5066）；插件全量 **3240 tests / 3233 pass / 0 fail / 7 declared skips**；PR #188/#189 CI 各 5/5。证据 `Bruce-Yii/recruitment-agent-evidence@7a21d27b0f4368438696297a94870e61c56bb1ea`。
+  **边界**：L3 的 9 个 fail 是模型在逐字忠实判据下的真实判决（引用行确实非原文逐字），不是判据故障；`LOCAL_2027_014/016` 是 docx，本轮 pdf 循环未覆盖；S7/S10 隐蔽死规则清理（P0-1/P0-2）按裁定排在 #157 之后进 #168。
+
