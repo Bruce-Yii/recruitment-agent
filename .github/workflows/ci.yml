@@ -509,6 +509,9 @@ jobs:
       RECRUITMENT_DB_PASSWORD: postgres
       RECRUITMENT_TEST_DB: ra_golden_path
       RECRUITMENT_DB_NAME: ra_golden_path
+      # 两次 step 共用同一组"未来时段"（幂等键参数，必须跨 step 稳定）
+      GOLDEN_PATH_FUTURE_START_AT: '2030-06-01T10:00:00+08:00'
+      GOLDEN_PATH_DENIED_START_AT: '2030-08-01T10:00:00+08:00'
       GOLDEN_PATH_HEAD: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
@@ -561,6 +564,8 @@ jobs:
       - name: Golden Path FIRST_RUN (S6 → S10)
         run: |
           set -euo pipefail
+          GOLDEN_PATH_FUTURE_START_AT="$GOLDEN_PATH_FUTURE_START_AT" \
+          GOLDEN_PATH_DENIED_START_AT="$GOLDEN_PATH_DENIED_START_AT" \
           GOLDEN_PATH_EVIDENCE_DIR="$GITHUB_WORKSPACE/golden-path-evidence/first-run" \
           GOLDEN_PATH_EXPECT_RUN_MODE=FIRST_RUN \
             node dsh/dsh-recruitment/manual/golden-path/run-golden-path-rerun.mjs
@@ -570,6 +575,8 @@ jobs:
         # 以及 harness 能区分 FIRST_RUN / RERUN 语义。
         run: |
           set -euo pipefail
+          GOLDEN_PATH_FUTURE_START_AT="$GOLDEN_PATH_FUTURE_START_AT" \
+          GOLDEN_PATH_DENIED_START_AT="$GOLDEN_PATH_DENIED_START_AT" \
           GOLDEN_PATH_EVIDENCE_DIR="$GITHUB_WORKSPACE/golden-path-evidence/rerun" \
           GOLDEN_PATH_EXPECT_RUN_MODE=RERUN \
             node dsh/dsh-recruitment/manual/golden-path/run-golden-path-rerun.mjs

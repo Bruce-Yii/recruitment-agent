@@ -38,6 +38,45 @@ const MACHINE = {
   coverage: { planned: 1, actual: 1 },
 }
 
+/**
+ * `conversion_run.result_json` 的真实形状：**全文在 pages[].text，经历/教育/技能在 candidate 数组里**。
+ *
+ * 为什么测试必须带它：`review_queue.machine_result` 只有 candidate 摘要。转正若只读 machine_result，
+ * resume_version 就没有正文与经历——S7 读到"0 正文"，评测再靠"诚实说没正文"过关就是假闭环。
+ */
+const RESULT_JSON = {
+  terminal_state: 'PENDING_REVIEW',
+  page_count: 1,
+  media_type: 'application/pdf',
+  pages: [{
+    page: 1,
+    source: 'vision',
+    text: 'Sandra Elvis\nPHP DEVELOPER\nsandra.elvis.the.king25@gmail.example.com  9988774455\n'
+      + 'WORK EXPERIENCE\nSenior PHP Developer, CodeGurus 2018 — 2022\n'
+      + 'Led a team of developers in designing, implementing, and optimizing web applications.\n'
+      + 'EDUCATION\nBachelor of Science in Computer Science, Renowned Tech University 2012 — 2016\n'
+      + 'SKILLS\nEffective Time Management; Excellent Communication',
+  }],
+  candidate: {
+    name: { value: 'Sandra Elvis', quote: 'Sandra Elvis', page: 1, source: 'vision' },
+    phone: { value: '998-877-4455', quote: '9988774455', page: 1, source: 'vision' },
+    email: { value: 'Sandra.Elvis@Example.COM', quote: 'sandra.elvis.the.king25@gmail.example.com', page: 1, source: 'vision' },
+    skills: [{ summary: 'Effective Time Management', quote: 'Effective Time Management', page: 1, source: 'vision' }],
+    education: [{
+      summary: 'Bachelor of Science in Computer Science, Renowned Tech University (2012 — 2016)',
+      quote: 'Bachelor of Science in Computer Science, Renowned Tech University 2012 — 2016',
+      page: 1,
+      source: 'vision',
+    }],
+    work_experience: [{
+      summary: 'Senior PHP Developer at CodeGurus (2018 — 2022): Led a team of developers in designing, implementing, and optimizing web applications.',
+      quote: 'Senior PHP Developer, CodeGurus 2018 — 2022 Led a team of developers in designing, implementing, and optimizing web applications.',
+      page: 1,
+      source: 'vision',
+    }],
+  },
+}
+
 /** 在一个回滚事务里建岗位 + 队列项，返回确认工具可用的 id。 */
 async function seed(client: Parameters<Parameters<typeof inRolledBackTx>[1]>[0]): Promise<{
   jobId: string
@@ -98,7 +137,7 @@ async function seed(client: Parameters<Parameters<typeof inRolledBackTx>[1]>[0])
      values (gen_random_uuid(), $1, repeat('c', 64), 'odoo_samples-14.pdf', 'minimal-pipeline/2.0.0',
              'QUARANTINED', 'partial', true, ARRAY['pending_review'], 1, 1, 10, now(), now(), now(), $2::jsonb)
      returning id`,
-    [TENANT, JSON.stringify(MACHINE)],
+    [TENANT, JSON.stringify(RESULT_JSON)],
   )
   const runId = run.rows[0]?.id
   if (runId === undefined) throw new Error('conversion_run insert failed')
@@ -114,6 +153,40 @@ async function seed(client: Parameters<Parameters<typeof inRolledBackTx>[1]>[0])
   if (reviewItemId === undefined) throw new Error('review_queue insert failed')
   return { jobId, reviewItemId, rubricVersionId }
 }
+
+test('P0：转正后 resume_version 带完整正文与经历（来自 conversion_run.result_json）', async () => {
+  await inRolledBackTx(pool, async (client) => {
+    const { jobId, reviewItemId } = await seed(client)
+    const confirm = createReviewQueueConfirmTool(cfg, {
+      approval: { async request() { return 'allowed-once' } },
+      client,
+    })
+    const confirmed = await confirm.execute({
+      review_item_id: reviewItemId, decision: 'CONFIRM', job_id: jobId, reason: 'HR 核对',
+    }, {}) as Record<string, unknown>
+
+    const rv = await client.query<{ parsed_fields: Record<string, unknown> }>(
+      'select parsed_fields from recruitment.resume_version where id = $1::uuid',
+      [confirmed.resume_version_id],
+    )
+    const fields = (rv.rows[0]?.parsed_fields as { fields?: Record<string, { state?: string, value?: string | null, provenance?: string, evidence?: unknown[] }> })?.fields
+    assert.ok(fields !== undefined, 'parsed_fields.fields 必须存在')
+
+    // 关键：work_experience / education / skills 不能再是硬编码的 unreadable
+    for (const key of ['work_experience', 'education', 'skills']) {
+      const field = fields[key]
+      assert.ok(field !== undefined, `${key} 必须存在`)
+      assert.equal(field.state, 'present', `${key} 必须是 present（视觉兜底确实读出了）`)
+      assert.equal(field.provenance, 'model_read', `${key} 必须标 model_read`)
+      assert.ok((field.value ?? '').length > 0, `${key} 必须有内容`)
+      assert.ok((field.evidence ?? []).length > 0, `${key} 必须带证据`)
+    }
+
+    // 正文：resume_version 的 content_sha 必须来自真实全文，不是三行身份字段
+    const meta = (rv.rows[0]?.parsed_fields as { meta?: { pages?: number } })?.meta
+    assert.equal(meta?.pages, 1)
+  })
+})
 
 test('P0：确认转正后 S7 能真实读到 resume_version 正文（不是空壳申请）', async () => {
   await inRolledBackTx(pool, async (client) => {

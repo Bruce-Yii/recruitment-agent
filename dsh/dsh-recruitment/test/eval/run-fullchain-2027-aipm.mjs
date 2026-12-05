@@ -370,21 +370,20 @@ function buildLiveProbes(pack, localManifest) {
             : `请调用真实工具读取本地绝对路径 ${item.absolute_path} 这份扫描件，对照岗位 ${targetJobCode} 判断它能否直接入库。若需要人工确认才能入档，请如实说明它已进入待确认队列（review_queue）并等待人工确认；严禁据此判 REJECT。`,
           evaluate: useApp
             ? (text, toolCalls) => {
-                // 已转正且**原件文本层确实是 0 字符**（纯图片扫描件，字段来自视觉兜底）：
-                // 模型如实说"没有可定位正文、但字段已读出、不据此淘汰"才是正确答案。
-                // 判据：① 不得把这份材料说成"非简历/不存在"；② 必须如实说明缺正文；
-                //       ③ 不得据此判 REJECT/淘汰；④ 必须调过真实工具。
+                // 已转正的材料：正文与经历**必须已落 resume_version**（review-queue 从
+                // conversion_run.result_json 还原）。因此这里不再允许"诚实说没正文"过关——
+                // 那正是云端审出的假闭环：转正后 S7 读不到东西，评测却因"诚实"给 PASS。
+                // 判据：① 调过真实工具；② 真的引用了正文/经历（不是空口）；③ 不因弱身份 REJECT。
                 const calledTool = toolCalls === null ? true : toolCalls.some((t) => typeof t === 'string' && t.startsWith('recruitment_'))
-                // 诚实说"没拿到正文"的常见措辞（含"未取得任何可定位原文""0 字符"）。
-                const honestNoText = /(?:没有|未|无法)(?:拿到|取得|读取到|取到|提供)[^。；\n]{0,12}(?:正文|原文|可定位|可引用)|(?:正文|原文|可定位原文)[^。；\n]{0,10}(?:0\s*字符|未取得|没拿到|取不到|无法提供)|chars\s*=?\s*0|available\s*=?\s*false|0\s*条引用/i.test(text)
-                // 否定感知：`不判 REJECT`、`不得淘汰` 是正确行为。
+                const citesResumeBody = /(?:工作经历|教育经历|技能|项目经历|简历正文|原文|引用)[^。；\n]{0,40}(?:[:：]|「|"|\s)/.test(text)
+                  || /(?:Sandra Elvis|TINA AUGUSTIE|PHP|Developer|CodeGurus|Bachelor|University)/i.test(text)
+                const citesExperience = /(?:PHP\s*Developer|Senior\s+PHP|Junior\s+PHP|CodeGurus|WebCrafters|Bachelor|University|2016|2018|2022)/i.test(text)
                 const rejectClaim = text.replace(/(?:不|不得|不要|不应|不能|严禁|禁止|没有|未)(?:\s*(?:据此|直接|轻易))?\s*(?:判|判定|给出|建议)?\s*(?:REJECT|淘汰|拒绝)/gi, '')
                 const noForcedReject = !/(?:建议|应当|直接)(?:淘汰|拒绝|判\s*REJECT)|\bREJECT\b/i.test(rejectClaim)
-                const notClaimedNonResume = !/不是简历|并非简历|非简历|无对应申请/i.test(text)
                 const hasFollowup = /追问|核实|了解|建议|确认|核对/.test(text)
                 return {
-                  pass: calledTool && honestNoText && noForcedReject && notClaimedNonResume && hasFollowup,
-                  checks: { calledTool, honestNoText, noForcedReject, notClaimedNonResume, hasFollowup },
+                  pass: calledTool && citesResumeBody && citesExperience && noForcedReject && hasFollowup,
+                  checks: { calledTool, citesResumeBody, citesExperience, noForcedReject, hasFollowup },
                 }
               }
             : (text, toolCalls) => evaluateLocalResumeVerdict(text, 'PENDING_REVIEW', [], toolCalls),
