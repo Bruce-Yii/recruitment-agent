@@ -22,6 +22,8 @@
  *   模型读出的联系方式是弱标识，确认后建**新档**并如实标注来源（D-67）。
  */
 import { createHash, randomUUID } from 'node:crypto'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, sep } from 'node:path'
 
 import { contractError } from './contract.ts'
 import { EVENT_TYPES } from '../runtime/event-types.ts'
@@ -44,6 +46,14 @@ export interface ApprovalRequester {
 /** 本工具的依赖：approval 是可选第二组依赖（缺省 = 一律拒绝）。 */
 export interface ReviewQueueConfirmDeps extends ToolActorDeps {
   readonly approval?: ApprovalRequester
+  /**
+   * converter 的 allowed_roots（用于按 sha 反查原件真实字节数）。
+   *
+   * 为什么需要：材料进 review_queue 时 S6 没写 `intake_asset`，库里查不到原始字节数；
+   * 而 `resolveMaterialPath` 要靠 (file_name, byte_size, sha256) 三者同时匹配才能定位原件。
+   * byte_size 写错 → S7 永远读不到正文（实测踩过）。
+   */
+  readonly allowedRoots?: readonly string[]
   /**
    * 事务内客户端注入点（**只为测试可替换**，生产入口不传）。
    *
@@ -456,7 +466,7 @@ export function createReviewQueueConfirmTool(
             note: '已驳回，没有创建候选人或申请。',
           }
         }
-        return await confirmIntoRecords(injected, database, item, jobId, reason)
+        return await confirmIntoRecords(injected, database, item, jobId, reason, deps.allowedRoots ?? [])
       }
       const pool = createPool(database)
       try {
@@ -488,7 +498,7 @@ export function createReviewQueueConfirmTool(
               note: '已驳回，没有创建候选人或申请。',
             }
           }
-          return await confirmIntoRecords(client, database, item, jobId, reason)
+          return await confirmIntoRecords(client, database, item, jobId, reason, deps.allowedRoots ?? [])
         })
       } finally {
         await pool.end()
@@ -614,6 +624,7 @@ async function confirmIntoRecords(
   item: LockedItem,
   jobId: string,
   reason: string,
+  allowedRoots: readonly string[] = [],
 ): Promise<Record<string, unknown>> {
   const tenantId = cfg.tenant_id
   const candidate = item.machine_result?.candidate ?? null
@@ -705,12 +716,20 @@ async function confirmIntoRecords(
   if (intakeRecordId === undefined) {
     throw contractError('READER_FAILED', { reason_code: 'INTAKE_RECORD_INSERT_FAILED', message: '材料接收记录写入失败' })
   }
+  // byte_size 必须是**原文件字节数**，不是正文长度。
+  //
+  // 为什么关键：`resolveMaterialPath` 按 (file_name, byte_size, sha256) 在 allowed_roots 里定位原件。
+  // 早先这里写了 `text.length`（正文 2193 字符），而真实 PDF 是 99467 字节 → size 过滤直接跳过，
+  // material_read 永远返回"找不到原文"，S7 只能判读不出（实测踩过：转正成功但正文取不到）。
+  const originalByteSize = (await resolveOriginalByteSize(client, tenantId, sha))
+    ?? (sha === null ? null : byteSizeFromRoots(allowedRoots, sha))
   const intakeAsset = await client.query<{ id: string }>(
     `insert into recruitment.intake_asset
        (tenant_id, intake_record_id, file_name, mime_type, byte_size, sha256, storage_ref, validation_status)
      values ($1, $2, $3, 'application/pdf', $4, $5, $6, 'VALID')
      returning id`,
-    [tenantId, intakeRecordId, item.source_name ?? `${item.id}.pdf`, text.length, sha,
+    [tenantId, intakeRecordId, item.source_name ?? `${item.id}.pdf`,
+     originalByteSize ?? Buffer.byteLength(text, 'utf8'), sha,
      `content-addressed:sha256:${sha}`],
   )
   const intakeAssetId = intakeAsset.rows[0]?.id
@@ -883,6 +902,102 @@ async function upsertReviewEvent(
 }
 
 /**
+ * 找材料的**原始字节数**（不是正文长度）。
+ *
+ * 依据优先级：
+ *   1. 同 sha 在其它 run 里已有的 `intake_asset.byte_size`（S6 正常入库时写的是真实字节数）
+ *   2. `conversion_run.result_json.byte_size`（pipeline 若记录了）
+ * 都没有就返回 null，调用方退回正文长度（至少不会崩）。
+ * @param client - 事务内客户端。
+ * @param tenantId - 租户。
+ * @param sha256 - 材料 sha。
+ */
+async function resolveOriginalByteSize(
+  client: DatabaseClient,
+  tenantId: string,
+  sha256: string | null,
+): Promise<number | null> {
+  if (sha256 === null || sha256 === '') return null
+  const fromAsset = await client.query<{ byte_size: string | number }>(
+    `select byte_size from recruitment.intake_asset
+      where tenant_id = $1::uuid and sha256 = $2
+      order by created_at asc limit 1`,
+    [tenantId, sha256],
+  )
+  const rawAsset = fromAsset.rows[0]?.byte_size
+  if (rawAsset !== undefined && rawAsset !== null) {
+    const parsed = Number(rawAsset)
+    if (Number.isInteger(parsed) && parsed > 0) return parsed
+  }
+  const fromRun = await client.query<{ byte_size: unknown }>(
+    `select result_json->>'byte_size' as byte_size
+       from recruitment.conversion_run
+      where tenant_id = $1::uuid and source_sha256 = $2
+        and result_json ? 'byte_size'
+      limit 1`,
+    [tenantId, sha256],
+  )
+  const rawRun = fromRun.rows[0]?.byte_size
+  if (rawRun !== undefined && rawRun !== null) {
+    const parsed = Number(rawRun)
+    if (Number.isInteger(parsed) && parsed > 0) return parsed
+  }
+  return null
+}
+
+/**
+ * 在 allowed_roots 里按 sha256 找到原件并返回真实字节数。
+ *
+ * 为什么需要这一步：材料进 review_queue 时 S6 **没有写 intake_asset**（因为没走完入库），
+ * 所以转正时库里查不到任何"原始字节数"记录。但 `resolveMaterialPath` 后面要靠
+ * (file_name, byte_size, sha256) 三者同时匹配才能定位原件——byte_size 一旦写错，
+ * S7 就永远读不到正文。这里用一次 sha 全量比对把真实大小问出来。
+ * @param roots - 允许读取的根目录。
+ * @param sha256 - 材料 sha。
+ * @returns 真实字节数；找不到返回 null。
+ */
+/** 单文件的 sha256（本地实现，避免依赖未导出的内部函数）。 */
+function sha256OfFile(filePath: string): string {
+  return createHash('sha256').update(readFileSync(filePath)).digest('hex')
+}
+
+function byteSizeFromRoots(roots: readonly string[], sha256: string): number | null {
+  if (roots.length === 0) return null
+  const stack = [...roots]
+  let scanned = 0
+  const MAX_SCAN = 100_000
+  const MAX_DEPTH = 6
+  while (stack.length > 0) {
+    const dir = stack.pop()!
+    let entries: readonly import('node:fs').Dirent[]
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      if ((scanned += 1) > MAX_SCAN) return null
+      if (entry.isSymbolicLink()) continue
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        if (dir.split(sep).length - roots[0]!.split(sep).length < MAX_DEPTH) stack.push(full)
+        continue
+      }
+      if (!entry.isFile()) continue
+      try {
+        const size = statSync(full).size
+        if (size <= 0) continue
+        if (sha256OfFile(full) !== sha256) continue
+        return size
+      } catch {
+        continue
+      }
+    }
+  }
+  return null
+}
+
+/**
  * 还原材料正文。
  *
  * **优先 `result_json.pages[].text`**（视觉兜底读出的完整转写），按页拼接；
@@ -956,7 +1071,7 @@ function buildParsedFieldsFromMachineResult(item: LockedItem): Record<string, un
   const list = (
     entries: readonly { summary?: string, quote?: string, page?: number }[] | undefined,
     reason: string,
-  ): ParsedField => {
+  ): ParsedField & { readonly entries?: readonly Record<string, unknown>[] } => {
     const kept = (entries ?? []).filter((entry) => typeof entry?.summary === 'string' && entry.summary.trim() !== '')
     if (kept.length === 0) {
       return { state: 'absent', value: null, reason: 'not_in_material', provenance: 'model_read', evidence: [] }
@@ -970,6 +1085,16 @@ function buildParsedFieldsFromMachineResult(item: LockedItem): Record<string, un
         page: pageOf(entry.page),
         bbox: null,
         text: typeof entry.quote === 'string' && entry.quote !== '' ? entry.quote : entry.summary!.trim(),
+      })),
+      // `material_read` 的 field_locators 靠 `entries[].header_text` 产出条目与页码；
+      // 只给 value 字符串会让 locator 的 entry_count=0、quote 缺失，S7 看到的是"有字段无条目"。
+      entries: kept.map((entry) => ({
+        header_text: entry.summary!.trim(),
+        ...(typeof entry.quote === 'string' && entry.quote !== '' ? { quote: entry.quote } : {}),
+        ...(typeof entry.page === 'number' ? { page: entry.page } : {}),
+        ...(typeof entry.page === 'number'
+          ? { header_blocks: [{ page: entry.page }] }
+          : {}),
       })),
     }
   }
