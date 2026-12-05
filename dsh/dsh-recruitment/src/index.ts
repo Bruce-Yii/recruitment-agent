@@ -1113,6 +1113,9 @@ export function apply(
         createReviewQueueConfirmTool(database.resolved, {
           identity: actorIdentity,
           approval: resolveApproval(ctx),
+          // 转正时按 sha 反查原件真实字节数：材料进 review_queue 时 S6 没写 intake_asset，
+          // 库里查不到原始大小，而 material_read 要靠 (file_name, byte_size, sha256) 定位原件。
+          allowedRoots: converter.resolved?.allowed_roots ?? [],
         }),
       ]
   // S7 只要 database。
